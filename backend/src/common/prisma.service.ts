@@ -24,5 +24,6 @@ export function isUniqueViolation(e: unknown): boolean {
 
 export function isExclusionViolation(e: unknown): boolean {
   const msg = e instanceof Error ? e.message : String(e);
-  return msg.includes('appointments_no_overlap') || msg.includes('23P01');
+  // 23P01 = exclusion violation; 40P01 = deadlock between two racing bookings (defence in depth).
+  return msg.includes('appointments_no_overlap') || msg.includes('23P01') || msg.includes('40P01');
 }

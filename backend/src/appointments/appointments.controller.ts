@@ -63,6 +63,9 @@ export class AppointmentsController {
 
     try {
       const appt = await this.prisma.$transaction(async (tx) => {
+        // Serialise bookings per doctor: concurrent inserts racing on an exclusion
+        // constraint can deadlock each other instead of failing cleanly.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`appt:${dto.doctorUserId}`}))`;
         const a = await tx.appointment.create({
           data: {
             patientId,
@@ -161,7 +164,10 @@ export class AppointmentsController {
     const slot = (await computeSlots(this.prisma, a.doctorUserId, a.orgId, toBaghdad(startsAt).dateStr, this.subs)).find((s) => s.startsAt === startsAt.toISOString());
     if (!slot) throw Err.conflict('SLOT_UNAVAILABLE');
     try {
-      const updated = await this.prisma.appointment.update({ where: { id }, data: { startsAt, endsAt: new Date(slot.endsAt), reminderSentAt: null } });
+      const updated = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`appt:${a.doctorUserId}`}))`;
+        return tx.appointment.update({ where: { id }, data: { startsAt, endsAt: new Date(slot.endsAt), reminderSentAt: null } });
+      });
       await this.audit.record({ actorUserId: user.id, action: 'APPOINTMENT_RESCHEDULE', resourceType: 'appointment', resourceId: id, patientId: a.patientId, orgId: a.orgId });
       return updated;
     } catch (e) {

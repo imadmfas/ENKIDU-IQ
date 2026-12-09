@@ -181,14 +181,13 @@ describe('appointments', () => {
   });
 
   it('prevents double booking under concurrency', async () => {
-    const [a, b] = await Promise.all([
-      pat1.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: slot, idempotencyKey: key() }),
-      pat2.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: slot, idempotencyKey: key() }),
-    ]);
-    const statuses = [a.status, b.status].sort();
-    expect(statuses).toEqual([201, 409]);
-    const winner = a.status === 201 ? a : b;
-    expect(winner.body.patientId).toBe(p1 === winner.body.patientId ? p1 : p2);
+    // Six simultaneous attempts on the same slot: exactly one may succeed, the rest get a clean 409.
+    const attempts = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => (i % 2 ? pat2 : pat1).post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: slot, idempotencyKey: key() })),
+    );
+    const statuses = attempts.map((r) => r.status).sort();
+    expect(statuses).toEqual([201, 409, 409, 409, 409, 409]);
+    const winner = attempts.find((r) => r.status === 201)!;
     // make sure p1 owns an appointment with doctor A for the rest of the suite
     if (winner.body.patientId !== p1) {
       const res = await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`);
