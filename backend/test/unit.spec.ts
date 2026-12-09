@@ -83,3 +83,25 @@ describe('hash chain', () => {
     expect(chainHash('1', { a: 1 })).not.toBe(h1);
   });
 });
+
+describe('configuration safety', () => {
+  const base = { JWT_SECRET: 'x'.repeat(40), DATA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), DATABASE_URL: 'postgresql://x' };
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { loadConfig, resetConfigCache } = require('../src/common/config');
+  afterEach(() => resetConfigCache());
+
+  it('refuses the on-screen staging OTP driver outside a staging deployment', () => {
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production', OTP_DRIVER: 'staging', STAGING_TEST_PHONES: '07700000001' })).toThrow(/DEPLOYMENT_KIND=staging/);
+  });
+  it('refuses the console driver in production', () => {
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production', OTP_DRIVER: 'console' })).toThrow(/not allowed in production/);
+  });
+  it('refuses weak secrets', () => {
+    expect(() => loadConfig({ ...base, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
+  });
+  it('accepts a staging deployment with test numbers', () => {
+    const c = loadConfig({ ...base, NODE_ENV: 'production', OTP_DRIVER: 'staging', DEPLOYMENT_KIND: 'staging', STAGING_TEST_PHONES: '07700000001,07700000002' });
+    expect(c.deployment).toBe('staging');
+    expect(c.stagingTestPhones).toHaveLength(2);
+  });
+});

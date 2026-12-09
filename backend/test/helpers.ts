@@ -25,7 +25,7 @@ export function resetDatabase() {
   const env = { ...process.env, DATABASE_URL: TEST_DB };
   execSync('npx prisma db execute --stdin --schema prisma/schema.prisma', { env, input: 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;', stdio: ['pipe', 'pipe', 'pipe'] });
   execSync('npx prisma migrate deploy', { env, stdio: 'pipe' });
-  execSync('npx ts-node prisma/seed.ts', { env: { ...process.env, DATABASE_URL: TEST_DB }, stdio: 'pipe' });
+  execSync('npx ts-node src/seed/seed.ts', { env: { ...process.env, DATABASE_URL: TEST_DB }, stdio: 'pipe' });
 }
 
 let phoneCounter = 0;

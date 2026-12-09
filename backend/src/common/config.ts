@@ -8,7 +8,10 @@ export interface AppConfig {
   databaseUrl: string;
   jwtSecret: string;
   dataKey: Buffer; // 32 bytes, AES-256-GCM key for clinical/message text
-  otpDriver: 'console' | 'whatsapp';
+  otpDriver: 'console' | 'whatsapp' | 'staging';
+  /** 'staging' = public demo with synthetic data only; 'live' = real patients. */
+  deployment: 'live' | 'staging';
+  stagingTestPhones: string[];
   whatsapp: { token?: string; phoneNumberId?: string; template?: string; lang: string };
   storageDir: string;
   corsOrigins: string[];
@@ -35,6 +38,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (mode === 'production' && otpDriver === 'console') {
     throw new Error('OTP_DRIVER=console is not allowed in production');
   }
+  const deployment = (env.DEPLOYMENT_KIND ?? 'live') as AppConfig['deployment'];
+  if (otpDriver === 'staging' && deployment !== 'staging') {
+    // The staging driver shows codes on screen; it must never run against real patients.
+    throw new Error('OTP_DRIVER=staging requires DEPLOYMENT_KIND=staging');
+  }
+  const stagingTestPhones = (env.STAGING_TEST_PHONES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (otpDriver === 'staging' && !stagingTestPhones.length) throw new Error('OTP_DRIVER=staging requires STAGING_TEST_PHONES');
   if (otpDriver === 'whatsapp' && (!env.WHATSAPP_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_OTP_TEMPLATE)) {
     throw new Error('OTP_DRIVER=whatsapp requires WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_OTP_TEMPLATE');
   }
@@ -46,6 +56,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     jwtSecret,
     dataKey,
     otpDriver,
+    deployment,
+    stagingTestPhones,
     whatsapp: {
       token: env.WHATSAPP_TOKEN,
       phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,

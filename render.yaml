@@ -1,0 +1,43 @@
+# Render Blueprint — STAGING demo of Enkidu IQ (synthetic data only).
+# Free plans: the database expires after 30 days and uploaded files are not persistent.
+# A live deployment must use paid plans, a persistent disk/S3 storage and OTP_DRIVER=whatsapp.
+services:
+  - type: web
+    name: enkidu-iq-api-staging
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEPLOYMENT_KIND
+        value: staging
+      - key: OTP_DRIVER
+        value: staging
+      - key: SEED_DEMO
+        value: "true"
+      - key: STAGING_TEST_PHONES
+        value: "07700000001,07700000002,07700000003,07700000004,07700000005,07700000006,07700000007"
+      - key: STORAGE_DIR
+        value: /tmp/enkidu-storage
+      - key: CORS_ORIGINS
+        value: https://imadmfas.github.io
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATA_ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: enkidu-iq-db-staging
+          property: connectionString
+
+databases:
+  - name: enkidu-iq-db-staging
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    databaseName: enkidu
+    user: enkidu

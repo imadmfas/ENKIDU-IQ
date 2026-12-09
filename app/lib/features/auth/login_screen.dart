@@ -20,6 +20,15 @@ class _LoginScreenState extends State<LoginScreen> {
   int step = 0; // 0 phone, 1 code, 2 name (new account)
   bool busy = false;
   String? error;
+  bool staging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    apiOf(context).get('/public/reference').then((r) {
+      if (mounted && (r as Map)['environment'] == 'staging') setState(() => staging = true);
+    }).catchError((_) {});
+  }
 
   Future<void> _request() async {
     setState(() {
@@ -27,7 +36,9 @@ class _LoginScreenState extends State<LoginScreen> {
       error = null;
     });
     try {
-      await apiOf(context).post('/auth/otp/request', {'phone': phone.text});
+      final r = await apiOf(context).post('/auth/otp/request', {'phone': phone.text}) as Map<String, dynamic>;
+      // Staging (synthetic data only): the server returns the code instead of sending it.
+      if (r['stagingCode'] != null) code.text = r['stagingCode'] as String;
       setState(() => step = 1);
     } catch (e) {
       setState(() => error = errorText(context, e));
@@ -84,7 +95,19 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 16),
                 Text('Enkidu IQ', textAlign: TextAlign.center, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
                 Text(tr(context, 'إنكيدو للرعاية الصحية', 'Connected healthcare for Iraq'), textAlign: TextAlign.center, style: t.titleMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
+                if (staging) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: EnkColors.warning.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14), border: Border.all(color: EnkColors.warning.withValues(alpha: 0.4))),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr(context, 'نسخة تجريبية للعرض — لا تُدخل بيانات مرضى حقيقية', 'Demo environment — do not enter real patient data'), style: const TextStyle(fontWeight: FontWeight.w700, color: EnkColors.warning)),
+                      const SizedBox(height: 6),
+                      Text(tr(context, 'أرقام الاختبار: 07700000001 و02 (الشريكان)، 03 (طبيب)، 04 (صيدلاني)، 05 (مريض)، 06 (استقبال)، 07 (مختبر). يظهر الرمز تلقائيًّا.', 'Test numbers: 07700000001 & 02 (partners), 03 doctor, 04 pharmacist, 05 patient, 06 reception, 07 lab. The code fills in automatically.'), style: const TextStyle(fontSize: 13)),
+                    ]),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(20),

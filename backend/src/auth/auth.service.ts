@@ -33,6 +33,11 @@ export class AuthService {
   /** Always answers the same way whether or not an account exists (no enumeration). */
   async requestOtp(rawPhone: string) {
     const phone = this.phoneOrThrow(rawPhone);
+    const cfg = loadConfig();
+    const staging = cfg.otpDriver === 'staging';
+    if (staging && !cfg.stagingTestPhones.map((p) => normalizeIraqiMobile(p)).includes(phone)) {
+      throw Err.forbidden('STAGING_PHONE_NOT_ALLOWED', 'This demo environment accepts only the listed test numbers');
+    }
     const recent = await this.prisma.otpChallenge.count({
       where: { phone, createdAt: { gt: new Date(Date.now() - 3600_000) } },
     });
@@ -42,12 +47,16 @@ export class AuthService {
     await this.prisma.otpChallenge.create({
       data: { phone, codeHash: this.crypto.mac(`${phone}|${code}`), expiresAt: new Date(Date.now() + OTP_TTL_MS) },
     });
+    if (staging) {
+      // Demo environment with synthetic data: the code is shown to the tester instead of being sent.
+      return { sent: true, channel: 'staging', expiresInSeconds: OTP_TTL_MS / 1000, stagingCode: code };
+    }
     try {
       await this.sender.send(phone, code);
     } catch {
       throw new ServiceUnavailableException({ code: 'OTP_DELIVERY_FAILED', message: 'Could not deliver the code' });
     }
-    return { sent: true, channel: loadConfig().otpDriver === 'whatsapp' ? 'whatsapp' : 'development', expiresInSeconds: OTP_TTL_MS / 1000 };
+    return { sent: true, channel: cfg.otpDriver === 'whatsapp' ? 'whatsapp' : 'development', expiresInSeconds: OTP_TTL_MS / 1000 };
   }
 
   async verifyOtp(input: { phone: string; code: string; fullNameAr?: string; deviceLabel?: string }, ip?: string) {

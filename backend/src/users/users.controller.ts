@@ -2,6 +2,7 @@ import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import { AuthUser, CurrentUser, Public } from '../common/http';
+import { loadConfig } from '../common/config';
 import { GOVERNORATES } from '../common/iraq';
 import { PrismaService } from '../common/prisma.service';
 import { SubscriptionsService } from '../finance/subscriptions.service';
@@ -52,6 +53,7 @@ export class UsersController {
   @Get('public/reference')
   reference() {
     return {
+      environment: loadConfig().deployment,
       governorates: GOVERNORATES,
       currency: 'IQD',
       timezone: 'Asia/Baghdad',

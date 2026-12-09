@@ -3,7 +3,8 @@
  *  - subscription plans (three-month free trial; annual plan priced later through governance);
  *  - revenue policy v1 from the contract (70% / 30%, 1,500,000 IQD investment principal);
  *  - the two partners, when their phone numbers are supplied through environment variables.
- * No demo users or fake clinical data are created here (see scripts/demo-seed.ts for synthetic data).
+ * No demo users or clinical data are created here; staging demo data lives in demo-seed.ts.
+ * Compiled into dist/ so it can run inside the production image: `node dist/seed/seed.js`.
  */
 import { PrismaClient } from '@prisma/client';
 
@@ -68,6 +69,12 @@ async function main() {
 }
 
 main()
+  .then(async () => {
+    if (process.env.DEPLOYMENT_KIND === 'staging' && process.env.SEED_DEMO === 'true') {
+      const { seedDemo } = await import('./demo-seed');
+      await seedDemo(prisma);
+    }
+  })
   .catch((e) => {
     console.error(e);
     process.exit(1);
