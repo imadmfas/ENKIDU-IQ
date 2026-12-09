@@ -13,7 +13,8 @@ Nothing below is claimed as complete unless ticked. Items marked **BLOCKER** mus
 - [x] Subscriptions (free trial), manual payments, ledger, governance, settlements
 - [x] Admin verification queues and statistics
 - [x] Automated tests (51 API tests on PostgreSQL + app tests) in CI
-- [ ] Deploy the API (container + managed PostgreSQL) and set `API_BASE_URL` — needs hosting decision and budget
+- [x] Staging deployment (synthetic data): API on Render (free plan, Frankfurt) — https://enkidu-iq-api-staging.onrender.com ; web app on GitHub Pages — https://imadmfas.github.io/ENKIDU-IQ/
+- [ ] Live deployment on paid plans (the free database expires 30 days after creation, 2027-01-09; uploads are not persistent; the service sleeps after 15 idle minutes)
 - [ ] Domain + TLS — partners to purchase the domain
 - [ ] WhatsApp Business account, verified sender number and approved OTP template — **BLOCKER for real logins**
 - [ ] Seed the two partners' phone numbers (`PARTNER1_PHONE`, `PARTNER2_PHONE`)

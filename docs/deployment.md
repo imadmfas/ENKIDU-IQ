@@ -1,5 +1,10 @@
 # Deployment Guide
 
+## 0. Current staging environment
+- Web app: https://imadmfas.github.io/ENKIDU-IQ/ (built by `pages.yml`)
+- API: https://enkidu-iq-api-staging.onrender.com (Render Blueprint `render.yaml`, free plans)
+- Mode: `DEPLOYMENT_KIND=staging`, `OTP_DRIVER=staging` — only the test numbers 0770 000 0001…0007 can sign in, and the code is shown on screen. Synthetic demo data is seeded on start. **Never enter real patient data here.**
+
 ## 1. Components
 - **API**: `backend/Dockerfile` (Node 22, non-root user, runs migrations on start, health check at `/health`).
 - **Database**: PostgreSQL 16 with the `btree_gist` extension (available on all mainstream managed PostgreSQL services).

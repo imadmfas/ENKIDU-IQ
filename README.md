@@ -8,6 +8,8 @@ An integrated, Arabic-first digital-health platform for Iraq connecting patients
 
 > **Status: Phase 1 functional beta (in development).** Not yet approved for clinical use. See [`docs/release-checklist.md`](docs/release-checklist.md) for open blockers.
 
+**النسخة التجريبية على الإنترنت · Live demo:** https://imadmfas.github.io/ENKIDU-IQ/ (بيانات تجريبية فقط · synthetic data only)
+
 ## ما يعمل الآن · What works today
 - **الدخول برقم الهاتف ورمز واتساب** · phone sign-in with WhatsApp one-time codes, session management.
 - **بطاقة إنكيدو الصحية** برقم دائم `ENK-IQ-XXXX-XXXX` يعرّف المريض ولا يفتح سجله · permanent patient ID that identifies but never unlocks a record.
