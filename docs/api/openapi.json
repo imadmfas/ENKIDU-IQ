@@ -1,0 +1,2809 @@
+{
+    "openapi": "3.0.0",
+    "paths": {
+        "/api/v1/me": {
+            "get": {
+                "operationId": "UsersController_me",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "me"
+                ]
+            },
+            "patch": {
+                "operationId": "UsersController_update",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateMeDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "me"
+                ]
+            }
+        },
+        "/api/v1/public/reference": {
+            "get": {
+                "operationId": "UsersController_reference",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "me"
+                ]
+            }
+        },
+        "/health": {
+            "get": {
+                "operationId": "UsersController_health",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "me"
+                ]
+            }
+        },
+        "/api/v1/auth/otp/request": {
+            "post": {
+                "operationId": "AuthController_request",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RequestOtpDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/api/v1/auth/otp/verify": {
+            "post": {
+                "operationId": "AuthController_verify",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerifyOtpDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/api/v1/auth/refresh": {
+            "post": {
+                "operationId": "AuthController_refresh",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RefreshDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "operationId": "AuthController_logout",
+                "parameters": [],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/api/v1/auth/sessions": {
+            "get": {
+                "operationId": "AuthController_sessions",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/api/v1/auth/sessions/{id}": {
+            "delete": {
+                "operationId": "AuthController_revoke",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/api/v1/auth/dev/last-otp": {
+            "get": {
+                "operationId": "AuthController_devOtp",
+                "parameters": [
+                    {
+                        "name": "phone",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/api/v1/orgs": {
+            "post": {
+                "operationId": "OrgsController_create",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateOrgDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "organizations"
+                ]
+            }
+        },
+        "/api/v1/orgs/mine": {
+            "get": {
+                "operationId": "OrgsController_mine",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "organizations"
+                ]
+            }
+        },
+        "/api/v1/orgs/{id}/members": {
+            "get": {
+                "operationId": "OrgsController_members",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "organizations"
+                ]
+            },
+            "post": {
+                "operationId": "OrgsController_addMember",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddMemberDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "organizations"
+                ]
+            }
+        },
+        "/api/v1/orgs/{id}/members/{membershipId}": {
+            "delete": {
+                "operationId": "OrgsController_removeMember",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "membershipId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "organizations"
+                ]
+            }
+        },
+        "/api/v1/public/orgs": {
+            "get": {
+                "operationId": "OrgsController_discover",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "organizations"
+                ]
+            }
+        },
+        "/api/v1/doctors/me/profile": {
+            "get": {
+                "operationId": "DoctorsController_myProfile",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "doctors"
+                ]
+            },
+            "put": {
+                "operationId": "DoctorsController_upsertProfile",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DoctorProfileDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "doctors"
+                ]
+            }
+        },
+        "/api/v1/doctors/me/availability": {
+            "put": {
+                "operationId": "DoctorsController_setAvailability",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AvailabilityDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "doctors"
+                ]
+            },
+            "get": {
+                "operationId": "DoctorsController_availability",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "doctors"
+                ]
+            }
+        },
+        "/api/v1/public/doctors": {
+            "get": {
+                "operationId": "DoctorsController_discover",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "doctors"
+                ]
+            }
+        },
+        "/api/v1/public/doctors/{userId}": {
+            "get": {
+                "operationId": "DoctorsController_doctor",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "doctors"
+                ]
+            }
+        },
+        "/api/v1/public/doctors/{userId}/slots": {
+            "get": {
+                "operationId": "DoctorsController_slots",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "orgId",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "doctors"
+                ]
+            }
+        },
+        "/api/v1/patients/me": {
+            "post": {
+                "operationId": "PatientsController_createSelf",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatientDemographicsDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            },
+            "get": {
+                "operationId": "PatientsController_me",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            },
+            "patch": {
+                "operationId": "PatientsController_updateMe",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateSelfDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/me/dependents": {
+            "get": {
+                "operationId": "PatientsController_dependents",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            },
+            "post": {
+                "operationId": "PatientsController_addDependent",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DependentDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/caregivers": {
+            "post": {
+                "operationId": "PatientsController_addCaregiver",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CaregiverDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            },
+            "get": {
+                "operationId": "PatientsController_caregivers",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/caregivers/{cgId}": {
+            "delete": {
+                "operationId": "PatientsController_removeCaregiver",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "cgId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/share-tokens": {
+            "post": {
+                "operationId": "PatientsController_shareToken",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ShareTokenDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/share/redeem": {
+            "post": {
+                "operationId": "PatientsController_redeem",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RedeemDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/grants": {
+            "get": {
+                "operationId": "PatientsController_grants",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/grants/{grantId}": {
+            "delete": {
+                "operationId": "PatientsController_revokeGrant",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "grantId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/access-log": {
+            "get": {
+                "operationId": "PatientsController_accessLog",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/emergency-access": {
+            "post": {
+                "operationId": "PatientsController_emergency",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmergencyDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients": {
+            "post": {
+                "operationId": "PatientsController_staffRegister",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StaffRegisterPatientDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}": {
+            "get": {
+                "operationId": "PatientsController_chart",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/allergies": {
+            "post": {
+                "operationId": "PatientsController_addAllergy",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AllergyDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/allergies/{aid}": {
+            "delete": {
+                "operationId": "PatientsController_retractAllergy",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "aid",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/conditions": {
+            "post": {
+                "operationId": "PatientsController_addCondition",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConditionDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/timeline": {
+            "get": {
+                "operationId": "PatientsController_timeline",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/reminders": {
+            "get": {
+                "operationId": "PatientsController_reminders",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            },
+            "post": {
+                "operationId": "PatientsController_addReminder",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReminderDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/reminders/{rid}": {
+            "delete": {
+                "operationId": "PatientsController_stopReminder",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "rid",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "patients"
+                ]
+            }
+        },
+        "/api/v1/appointments": {
+            "post": {
+                "operationId": "AppointmentsController_book",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/appointments/mine": {
+            "get": {
+                "operationId": "AppointmentsController_mine",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/appointments/doctor": {
+            "get": {
+                "operationId": "AppointmentsController_doctorDay",
+                "parameters": [
+                    {
+                        "name": "date",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/orgs/{orgId}/appointments": {
+            "get": {
+                "operationId": "AppointmentsController_orgDay",
+                "parameters": [
+                    {
+                        "name": "orgId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/appointments/{id}/cancel": {
+            "post": {
+                "operationId": "AppointmentsController_cancel",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CancelDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/appointments/{id}/reschedule": {
+            "post": {
+                "operationId": "AppointmentsController_reschedule",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RescheduleDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/appointments/{id}/check-in": {
+            "post": {
+                "operationId": "AppointmentsController_checkIn",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/appointments/{id}/complete": {
+            "post": {
+                "operationId": "AppointmentsController_complete",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/appointments/{id}/no-show": {
+            "post": {
+                "operationId": "AppointmentsController_noShow",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "appointments"
+                ]
+            }
+        },
+        "/api/v1/encounters": {
+            "post": {
+                "operationId": "EncountersController_create",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateEncounterDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "encounters"
+                ]
+            }
+        },
+        "/api/v1/encounters/{id}/draft": {
+            "put": {
+                "operationId": "EncountersController_saveDraft",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DraftDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "encounters"
+                ]
+            }
+        },
+        "/api/v1/encounters/{id}/sign": {
+            "post": {
+                "operationId": "EncountersController_sign",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "encounters"
+                ]
+            }
+        },
+        "/api/v1/encounters/{id}/amend": {
+            "post": {
+                "operationId": "EncountersController_amend",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AmendDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "encounters"
+                ]
+            }
+        },
+        "/api/v1/encounters/{id}/release": {
+            "post": {
+                "operationId": "EncountersController_release",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReleaseDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "encounters"
+                ]
+            }
+        },
+        "/api/v1/encounters/{id}": {
+            "get": {
+                "operationId": "EncountersController_get",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "encounters"
+                ]
+            }
+        },
+        "/api/v1/encounters/{id}/versions": {
+            "get": {
+                "operationId": "EncountersController_versions",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "encounters"
+                ]
+            }
+        },
+        "/api/v1/prescriptions": {
+            "post": {
+                "operationId": "PrescriptionsController_create",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateRxDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/prescriptions/{id}": {
+            "get": {
+                "operationId": "PrescriptionsController_get",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/patients/{patientId}/prescriptions": {
+            "get": {
+                "operationId": "PrescriptionsController_forPatient",
+                "parameters": [
+                    {
+                        "name": "patientId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/prescriptions/{id}/cancel": {
+            "post": {
+                "operationId": "PrescriptionsController_cancel",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CancelRxDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/prescriptions/{id}/send": {
+            "post": {
+                "operationId": "PrescriptionsController_send",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SendDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/pharmacy/{orgId}/queue": {
+            "get": {
+                "operationId": "PrescriptionsController_queue",
+                "parameters": [
+                    {
+                        "name": "orgId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/pharmacy/prescriptions/lookup": {
+            "post": {
+                "operationId": "PrescriptionsController_lookup",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LookupDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/pharmacy/prescriptions/{id}/dispense": {
+            "post": {
+                "operationId": "PrescriptionsController_dispense",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DispenseDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/public/prescriptions/verify": {
+            "get": {
+                "operationId": "PrescriptionsController_verify",
+                "parameters": [
+                    {
+                        "name": "code",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "prescriptions"
+                ]
+            }
+        },
+        "/api/v1/files": {
+            "post": {
+                "operationId": "FilesController_upload",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UploadDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "files"
+                ]
+            }
+        },
+        "/api/v1/files/{id}": {
+            "get": {
+                "operationId": "FilesController_download",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "files"
+                ]
+            }
+        },
+        "/api/v1/patients/{id}/documents": {
+            "post": {
+                "operationId": "FilesController_attach",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AttachDocumentDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "files"
+                ]
+            },
+            "get": {
+                "operationId": "FilesController_list",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "files"
+                ]
+            }
+        },
+        "/api/v1/conversations": {
+            "post": {
+                "operationId": "MessagingController_start",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StartDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "messaging"
+                ]
+            },
+            "get": {
+                "operationId": "MessagingController_list",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "messaging"
+                ]
+            }
+        },
+        "/api/v1/conversations/{id}/messages": {
+            "get": {
+                "operationId": "MessagingController_messages",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "messaging"
+                ]
+            },
+            "post": {
+                "operationId": "MessagingController_send",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SendDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "messaging"
+                ]
+            }
+        },
+        "/api/v1/conversations/{id}/read": {
+            "post": {
+                "operationId": "MessagingController_read",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "messaging"
+                ]
+            }
+        },
+        "/api/v1/conversations/{id}/messages/{messageId}/report": {
+            "post": {
+                "operationId": "MessagingController_report",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "messageId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReportDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "messaging"
+                ]
+            }
+        },
+        "/api/v1/notifications": {
+            "get": {
+                "operationId": "NotificationsController_list",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "notifications"
+                ]
+            }
+        },
+        "/api/v1/notifications/{id}/read": {
+            "post": {
+                "operationId": "NotificationsController_read",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "notifications"
+                ]
+            }
+        },
+        "/api/v1/notifications/read-all": {
+            "post": {
+                "operationId": "NotificationsController_readAll",
+                "parameters": [],
+                "responses": {
+                    "204": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "notifications"
+                ]
+            }
+        },
+        "/api/v1/subscriptions/me": {
+            "get": {
+                "operationId": "FinanceController_mySubscription",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/payments": {
+            "post": {
+                "operationId": "FinanceController_pay",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PaymentDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/admin/payments": {
+            "get": {
+                "operationId": "FinanceController_payments",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/admin/payments/{id}/review": {
+            "post": {
+                "operationId": "FinanceController_review",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviewDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/finance/ledger": {
+            "get": {
+                "operationId": "FinanceController_ledgerList",
+                "parameters": [
+                    {
+                        "name": "period",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/finance/ledger/verify": {
+            "get": {
+                "operationId": "FinanceController_ledgerVerify",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/finance/revenue": {
+            "post": {
+                "operationId": "FinanceController_revenue",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RevenueEntryDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/governance": {
+            "get": {
+                "operationId": "FinanceController_governanceList",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            },
+            "post": {
+                "operationId": "FinanceController_propose",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GovernanceDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/governance/{id}/approve": {
+            "post": {
+                "operationId": "FinanceController_approve",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/governance/{id}/reject": {
+            "post": {
+                "operationId": "FinanceController_reject",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RejectDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/finance/settlements": {
+            "post": {
+                "operationId": "FinanceController_settle",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SettlementDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            },
+            "get": {
+                "operationId": "FinanceController_settlements",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/finance/dashboard": {
+            "get": {
+                "operationId": "FinanceController_dashboard",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "finance"
+                ]
+            }
+        },
+        "/api/v1/admin/me": {
+            "get": {
+                "operationId": "AdminController_me",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/doctors": {
+            "get": {
+                "operationId": "AdminController_doctors",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/doctors/{userId}/verify": {
+            "post": {
+                "operationId": "AdminController_verifyDoctor",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DecisionDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/orgs": {
+            "get": {
+                "operationId": "AdminController_orgs",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/orgs/{id}/verify": {
+            "post": {
+                "operationId": "AdminController_verifyOrg",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DecisionDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/users": {
+            "get": {
+                "operationId": "AdminController_users",
+                "parameters": [
+                    {
+                        "name": "phone",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/users/{id}/roles": {
+            "put": {
+                "operationId": "AdminController_setRoles",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RolesDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/users/{id}/suspend": {
+            "post": {
+                "operationId": "AdminController_suspend",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/audit": {
+            "get": {
+                "operationId": "AdminController_auditLog",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/audit/verify": {
+            "get": {
+                "operationId": "AdminController_verifyAudit",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/emergency-access": {
+            "get": {
+                "operationId": "AdminController_emergencies",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/api/v1/admin/stats": {
+            "get": {
+                "operationId": "AdminController_stats",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": ""
+                    }
+                },
+                "tags": [
+                    "admin"
+                ]
+            }
+        }
+    },
+    "info": {
+        "title": "Enkidu IQ API",
+        "description": "",
+        "version": "0.1.0",
+        "contact": {}
+    },
+    "tags": [],
+    "servers": [],
+    "components": {
+        "securitySchemes": {
+            "bearer": {
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "type": "http"
+            }
+        },
+        "schemas": {
+            "UpdateMeDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "RequestOtpDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "VerifyOtpDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "RefreshDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "CreateOrgDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "AddMemberDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "DoctorProfileDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "AvailabilityDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "PatientDemographicsDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "UpdateSelfDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "CaregiverDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "DependentDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "ShareTokenDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "RedeemDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "EmergencyDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "StaffRegisterPatientDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "AllergyDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "ConditionDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "ReminderDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "BookDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "CancelDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "RescheduleDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "CreateEncounterDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "DraftDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "AmendDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "ReleaseDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "CreateRxDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "CancelRxDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "SendDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "LookupDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "DispenseDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "UploadDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "AttachDocumentDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "StartDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "ReportDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "PaymentDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "ReviewDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "RevenueEntryDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "GovernanceDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "RejectDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "SettlementDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "DecisionDto": {
+                "type": "object",
+                "properties": {}
+            },
+            "RolesDto": {
+                "type": "object",
+                "properties": {}
+            }
+        }
+    }
+}

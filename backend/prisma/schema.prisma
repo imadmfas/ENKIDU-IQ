@@ -1,0 +1,801 @@
+// Enkidu IQ — relational data model (PostgreSQL)
+// Conventions: UUID primary keys, snake_case tables, money in integer IQD (BigInt),
+// timestamps in UTC (timestamptz). Clinical and financial history is append-only;
+// see migrations/*/migration.sql for triggers that enforce immutability.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Identity ─────────────────────────────
+
+enum PlatformRole {
+  PLATFORM_OWNER
+  SUPER_ADMIN
+  TECH_ADMIN
+  FINANCE_ADMIN
+  SUPPORT
+  AUDITOR
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  phone         String         @unique // E.164, e.g. +9647701234567
+  fullNameAr    String         @map("full_name_ar")
+  fullNameEn    String?        @map("full_name_en")
+  email         String?
+  locale        String         @default("ar")
+  status        UserStatus     @default(ACTIVE)
+  platformRoles PlatformRole[] @map("platform_roles")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  sessions       Session[]
+  memberships    Membership[]
+  patient        Patient?       @relation("PatientAccount")
+  doctorProfile  DoctorProfile?
+  partner        Partner?
+  notifications  Notification[]
+  participations ConversationParticipant[]
+
+  @@map("users")
+}
+
+model OtpChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  phone      String
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([phone, createdAt])
+  @@map("otp_challenges")
+}
+
+model Session {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id])
+  tokenHash   String    @unique @map("token_hash")
+  deviceLabel String?   @map("device_label")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz
+  lastUsedAt  DateTime  @default(now()) @map("last_used_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// ─────────────────────────── Organizations ──────────────────────────
+
+enum OrgType {
+  CLINIC
+  PHARMACY
+  LABORATORY
+  RADIOLOGY
+  HOSPITAL
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum OrgRole {
+  ORG_OWNER
+  DOCTOR
+  DENTIST
+  PHARMACIST
+  LAB_MANAGER
+  LAB_TECH
+  RADIOLOGIST
+  NURSE
+  RECEPTIONIST
+}
+
+model Organization {
+  id          String             @id @default(uuid()) @db.Uuid
+  type        OrgType
+  nameAr      String             @map("name_ar")
+  nameEn      String?            @map("name_en")
+  governorate String
+  city        String
+  address     String?
+  phone       String?
+  status      VerificationStatus @default(PENDING)
+  createdById String             @map("created_by_id") @db.Uuid
+  verifiedAt  DateTime?          @map("verified_at") @db.Timestamptz
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  memberships  Membership[]
+  appointments Appointment[]
+  availability DoctorAvailability[]
+
+  @@index([type, status, governorate])
+  @@map("organizations")
+}
+
+model Membership {
+  id        String       @id @default(uuid()) @db.Uuid
+  orgId     String       @map("org_id") @db.Uuid
+  org       Organization @relation(fields: [orgId], references: [id])
+  userId    String       @map("user_id") @db.Uuid
+  user      User         @relation(fields: [userId], references: [id])
+  role      OrgRole
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([orgId, userId, role])
+  @@index([userId])
+  @@map("memberships")
+}
+
+// ─────────────────────── Master Patient Index ───────────────────────
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum DataSource {
+  PATIENT_REPORTED
+  CLINICIAN_VERIFIED
+}
+
+model Patient {
+  id           String    @id @default(uuid()) @db.Uuid
+  enkiduId     String    @unique @map("enkidu_id") // ENK-IQ-XXXX-XXXX (display only, never a credential)
+  userId       String?   @unique @map("user_id") @db.Uuid
+  user         User?     @relation("PatientAccount", fields: [userId], references: [id])
+  firstNameAr  String    @map("first_name_ar")
+  lastNameAr   String    @map("last_name_ar")
+  firstNameEn  String?   @map("first_name_en")
+  lastNameEn   String?   @map("last_name_en")
+  sex          Sex
+  birthDate    DateTime  @map("birth_date") @db.Date
+  phone        String?
+  governorate  String?
+  bloodType    String?   @map("blood_type")
+  emergencyContactName  String? @map("emergency_contact_name")
+  emergencyContactPhone String? @map("emergency_contact_phone")
+  createdById  String    @map("created_by_id") @db.Uuid
+  mergedIntoId String?   @map("merged_into_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  allergies     Allergy[]
+  conditions    Condition[]
+  caregivers    PatientCaregiver[]
+  grants        CareGrant[]
+  shareTokens   ShareToken[]
+  appointments  Appointment[]
+  encounters    Encounter[]
+  prescriptions Prescription[]
+  documents     MedicalDocument[]
+  reminders     MedicationReminder[]
+
+  @@index([phone])
+  @@index([lastNameAr, firstNameAr, birthDate])
+  @@map("patients")
+}
+
+model PatientCaregiver {
+  id              String   @id @default(uuid()) @db.Uuid
+  patientId       String   @map("patient_id") @db.Uuid
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  caregiverUserId String   @map("caregiver_user_id") @db.Uuid
+  relationship    String
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz
+
+  @@unique([patientId, caregiverUserId])
+  @@map("patient_caregivers")
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+  UNKNOWN
+}
+
+model Allergy {
+  id           String          @id @default(uuid()) @db.Uuid
+  patientId    String          @map("patient_id") @db.Uuid
+  patient      Patient         @relation(fields: [patientId], references: [id])
+  substance    String
+  reaction     String?
+  severity     AllergySeverity @default(UNKNOWN)
+  source       DataSource
+  recordedById String          @map("recorded_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  retractedAt  DateTime?       @map("retracted_at") @db.Timestamptz
+
+  @@index([patientId])
+  @@map("allergies")
+}
+
+model Condition {
+  id           String     @id @default(uuid()) @db.Uuid
+  patientId    String     @map("patient_id") @db.Uuid
+  patient      Patient    @relation(fields: [patientId], references: [id])
+  name         String
+  icd10        String?
+  chronic      Boolean    @default(true)
+  source       DataSource
+  recordedById String     @map("recorded_by_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  retractedAt  DateTime?  @map("retracted_at") @db.Timestamptz
+
+  @@index([patientId])
+  @@map("conditions")
+}
+
+// Access to a patient's chart is granted per clinician, never implied by role.
+enum GrantSource {
+  APPOINTMENT
+  QR_SHARE
+  PATIENT_GRANT
+  REFERRAL
+  EMERGENCY
+  REGISTRATION
+}
+
+model CareGrant {
+  id            String      @id @default(uuid()) @db.Uuid
+  patientId     String      @map("patient_id") @db.Uuid
+  patient       Patient     @relation(fields: [patientId], references: [id])
+  granteeUserId String      @map("grantee_user_id") @db.Uuid
+  orgId         String?     @map("org_id") @db.Uuid
+  source        GrantSource
+  justification String?
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz
+  revokedAt     DateTime?   @map("revoked_at") @db.Timestamptz
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([patientId, granteeUserId])
+  @@map("care_grants")
+}
+
+// Opaque, signed-by-hash, expiring, single-use token rendered as a QR code.
+model ShareToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  patientId   String    @map("patient_id") @db.Uuid
+  patient     Patient   @relation(fields: [patientId], references: [id])
+  tokenHash   String    @unique @map("token_hash")
+  grantHours  Int       @map("grant_hours")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz
+  usedAt      DateTime? @map("used_at") @db.Timestamptz
+  usedById    String?   @map("used_by_id") @db.Uuid
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("share_tokens")
+}
+
+// ───────────────────────────── Doctors ──────────────────────────────
+
+model DoctorProfile {
+  userId             String             @id @map("user_id") @db.Uuid
+  user               User               @relation(fields: [userId], references: [id])
+  kind               OrgRole            @default(DOCTOR) // DOCTOR | DENTIST
+  specialty          String
+  subspecialty       String?
+  qualifications     String?
+  licenseNumber      String             @map("license_number")
+  syndicateNumber    String?            @map("syndicate_number")
+  yearsExperience    Int?               @map("years_experience")
+  consultationFeeIqd Int?               @map("consultation_fee_iqd")
+  languages          String[]           @default(["ar"])
+  bio                String?
+  governorate        String
+  verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
+  verificationNote   String?            @map("verification_note")
+  verifiedById       String?            @map("verified_by_id") @db.Uuid
+  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz
+  credentialFileIds  String[]           @map("credential_file_ids")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([verificationStatus, specialty, governorate])
+  @@map("doctor_profiles")
+}
+
+model DoctorAvailability {
+  id           String       @id @default(uuid()) @db.Uuid
+  doctorUserId String       @map("doctor_user_id") @db.Uuid
+  orgId        String       @map("org_id") @db.Uuid
+  org          Organization @relation(fields: [orgId], references: [id])
+  weekday      Int // 0 = Sunday … 6 = Saturday (Asia/Baghdad)
+  startMinute  Int          @map("start_minute")
+  endMinute    Int          @map("end_minute")
+  slotMinutes  Int          @map("slot_minutes")
+
+  @@index([doctorUserId])
+  @@map("doctor_availability")
+}
+
+// ─────────────────────────── Appointments ───────────────────────────
+
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Appointment {
+  id             String            @id @default(uuid()) @db.Uuid
+  patientId      String            @map("patient_id") @db.Uuid
+  patient        Patient           @relation(fields: [patientId], references: [id])
+  doctorUserId   String            @map("doctor_user_id") @db.Uuid
+  orgId          String            @map("org_id") @db.Uuid
+  org            Organization      @relation(fields: [orgId], references: [id])
+  startsAt       DateTime          @map("starts_at") @db.Timestamptz
+  endsAt         DateTime          @map("ends_at") @db.Timestamptz
+  status         AppointmentStatus @default(BOOKED)
+  reason         String?
+  queueNumber    Int?              @map("queue_number")
+  idempotencyKey String?           @unique @map("idempotency_key")
+  createdById    String            @map("created_by_id") @db.Uuid
+  cancelReason   String?           @map("cancel_reason")
+  reminderSentAt DateTime?         @map("reminder_sent_at") @db.Timestamptz
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([doctorUserId, startsAt])
+  @@index([patientId, startsAt])
+  @@map("appointments")
+}
+
+// ──────────────────────── Clinical documentation ────────────────────
+
+enum EncounterStatus {
+  DRAFT
+  SIGNED
+}
+
+model Encounter {
+  id             String           @id @default(uuid()) @db.Uuid
+  patientId      String           @map("patient_id") @db.Uuid
+  patient        Patient          @relation(fields: [patientId], references: [id])
+  doctorUserId   String           @map("doctor_user_id") @db.Uuid
+  orgId          String           @map("org_id") @db.Uuid
+  appointmentId  String?          @unique @map("appointment_id") @db.Uuid
+  status         EncounterStatus  @default(DRAFT)
+  currentVersion Int              @default(1) @map("current_version")
+  releasedToPatient Boolean       @default(false) @map("released_to_patient")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  signedAt       DateTime?        @map("signed_at") @db.Timestamptz
+
+  versions      EncounterVersion[]
+  prescriptions Prescription[]
+
+  @@index([patientId, createdAt])
+  @@map("encounters")
+}
+
+// Clinical text is stored encrypted (AES-256-GCM, application-level).
+model EncounterVersion {
+  id              String    @id @default(uuid()) @db.Uuid
+  encounterId     String    @map("encounter_id") @db.Uuid
+  encounter       Encounter @relation(fields: [encounterId], references: [id])
+  version         Int
+  contentCipher   String    @map("content_cipher") // encrypted JSON: chiefComplaint, SOAP, vitals, diagnoses…
+  contentHash     String    @map("content_hash")
+  amendmentReason String?   @map("amendment_reason")
+  authorId        String    @map("author_id") @db.Uuid
+  signedAt        DateTime? @map("signed_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([encounterId, version])
+  @@map("encounter_versions")
+}
+
+// ──────────────────────────── Prescriptions ─────────────────────────
+
+enum PrescriptionStatus {
+  ACTIVE
+  PARTIALLY_DISPENSED
+  DISPENSED
+  CANCELLED
+}
+
+model Prescription {
+  id                String             @id @default(uuid()) @db.Uuid
+  rxNumber          String             @unique @map("rx_number")
+  patientId         String             @map("patient_id") @db.Uuid
+  patient           Patient            @relation(fields: [patientId], references: [id])
+  prescriberUserId  String             @map("prescriber_user_id") @db.Uuid
+  orgId             String             @map("org_id") @db.Uuid
+  encounterId       String?            @map("encounter_id") @db.Uuid
+  encounter         Encounter?         @relation(fields: [encounterId], references: [id])
+  status            PrescriptionStatus @default(ACTIVE)
+  notes             String?
+  verifyTokenHash   String             @unique @map("verify_token_hash")
+  verifyTokenCipher String             @map("verify_token_cipher")
+  targetPharmacyId  String?            @map("target_pharmacy_id") @db.Uuid
+  allergyOverride   String?            @map("allergy_override")
+  idempotencyKey    String?            @unique @map("idempotency_key")
+  cancelReason      String?            @map("cancel_reason")
+  cancelledAt       DateTime?          @map("cancelled_at") @db.Timestamptz
+  expiresAt         DateTime           @map("expires_at") @db.Timestamptz
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  items PrescriptionItem[]
+
+  @@index([patientId, createdAt])
+  @@index([prescriberUserId, createdAt])
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  prescriptionId String       @map("prescription_id") @db.Uuid
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id])
+  medicationName String       @map("medication_name")
+  genericName    String       @map("generic_name")
+  brandName      String?      @map("brand_name")
+  strength       String
+  dosageForm     String       @map("dosage_form")
+  route          String
+  frequency      String
+  durationDays   Int          @map("duration_days")
+  quantity       Int
+  refills        Int          @default(0)
+  instructions   String?
+
+  dispenses Dispense[]
+
+  @@map("prescription_items")
+}
+
+model Dispense {
+  id                 String           @id @default(uuid()) @db.Uuid
+  prescriptionItemId String           @map("prescription_item_id") @db.Uuid
+  item               PrescriptionItem @relation(fields: [prescriptionItemId], references: [id])
+  pharmacyOrgId      String           @map("pharmacy_org_id") @db.Uuid
+  pharmacistUserId   String           @map("pharmacist_user_id") @db.Uuid
+  quantity           Int
+  batchNumber        String?          @map("batch_number")
+  counselingNote     String?          @map("counseling_note")
+  idempotencyKey     String           @unique @map("idempotency_key")
+  dispensedAt        DateTime         @default(now()) @map("dispensed_at") @db.Timestamptz
+
+  @@index([prescriptionItemId])
+  @@map("dispenses")
+}
+
+// ───────────────────────── Files and documents ──────────────────────
+
+model FileObject {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerUserId String   @map("owner_user_id") @db.Uuid
+  storageKey  String   @unique @map("storage_key")
+  mimeType    String   @map("mime_type")
+  sizeBytes   Int      @map("size_bytes")
+  sha256      String
+  purpose     String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("file_objects")
+}
+
+enum DocumentKind {
+  LAB_REPORT
+  RADIOLOGY_REPORT
+  RADIOLOGY_IMAGE
+  MEDICAL_REPORT
+  OTHER
+}
+
+model MedicalDocument {
+  id                String       @id @default(uuid()) @db.Uuid
+  patientId         String       @map("patient_id") @db.Uuid
+  patient           Patient      @relation(fields: [patientId], references: [id])
+  kind              DocumentKind
+  title             String
+  fileId            String       @map("file_id") @db.Uuid
+  orgId             String?      @map("org_id") @db.Uuid
+  uploadedById      String       @map("uploaded_by_id") @db.Uuid
+  source            DataSource
+  releasedToPatient Boolean      @default(true) @map("released_to_patient")
+  studyDate         DateTime?    @map("study_date") @db.Date
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([patientId, createdAt])
+  @@map("medical_documents")
+}
+
+// ───────────────────────────── Messaging ────────────────────────────
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  pairKey   String   @unique @map("pair_key") // sorted participant ids — one thread per pair
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId String       @map("conversation_id") @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  userId         String       @map("user_id") @db.Uuid
+  user           User         @relation(fields: [userId], references: [id])
+  lastReadAt     DateTime?    @map("last_read_at") @db.Timestamptz
+
+  @@id([conversationId, userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String       @id @default(uuid()) @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  senderUserId   String       @map("sender_user_id") @db.Uuid
+  bodyCipher     String?      @map("body_cipher")
+  fileId         String?      @map("file_id") @db.Uuid
+  clientId       String?      @unique @map("client_id") // de-duplicates retried sends
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// ──────────────────────── Notifications/reminders ───────────────────
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id])
+  type      String
+  title     String // never contains clinical detail
+  body      String
+  data      Json?
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model MedicationReminder {
+  id         String    @id @default(uuid()) @db.Uuid
+  patientId  String    @map("patient_id") @db.Uuid
+  patient    Patient   @relation(fields: [patientId], references: [id])
+  label      String
+  times      String[] // "HH:mm" Asia/Baghdad
+  startDate  DateTime  @map("start_date") @db.Date
+  endDate    DateTime? @map("end_date") @db.Date
+  active     Boolean   @default(true)
+  lastFiredAt DateTime? @map("last_fired_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([active])
+  @@map("medication_reminders")
+}
+
+// ─────────────────────── Subscriptions & payments ───────────────────
+
+model SubscriptionPlan {
+  id           String  @id @default(uuid()) @db.Uuid
+  code         String  @unique
+  nameAr       String  @map("name_ar")
+  audience     String // DOCTOR | CLINIC | PHARMACY | LABORATORY
+  priceIqd     Int     @map("price_iqd")
+  periodMonths Int     @map("period_months")
+  active       Boolean @default(true)
+
+  @@map("subscription_plans")
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  GRACE
+  EXPIRED
+  CANCELLED
+}
+
+model Subscription {
+  id          String             @id @default(uuid()) @db.Uuid
+  subscriberUserId String?       @map("subscriber_user_id") @db.Uuid
+  subscriberOrgId  String?       @map("subscriber_org_id") @db.Uuid
+  planCode    String             @map("plan_code")
+  status      SubscriptionStatus
+  startsAt    DateTime           @map("starts_at") @db.Timestamptz
+  endsAt      DateTime           @map("ends_at") @db.Timestamptz
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([subscriberUserId])
+  @@map("subscriptions")
+}
+
+enum PaymentMethod {
+  MANUAL_TRANSFER
+  RAFIDAIN_MASTERCARD
+}
+
+enum PaymentStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  REJECTED
+  REFUNDED
+}
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  payerUserId    String        @map("payer_user_id") @db.Uuid
+  purpose        String // SUBSCRIPTION | CONSULTATION
+  referenceId    String?       @map("reference_id")
+  amountIqd      BigInt        @map("amount_iqd")
+  method         PaymentMethod
+  status         PaymentStatus @default(PENDING_REVIEW)
+  receiptFileId  String?       @map("receipt_file_id") @db.Uuid
+  reviewedById   String?       @map("reviewed_by_id") @db.Uuid
+  reviewNote     String?       @map("review_note")
+  idempotencyKey String        @unique @map("idempotency_key")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  reviewedAt     DateTime?     @map("reviewed_at") @db.Timestamptz
+
+  @@map("payments")
+}
+
+// ───────────────────── Partnership & governance ─────────────────────
+
+model Partner {
+  id          String @id @default(uuid()) @db.Uuid
+  userId      String @unique @map("user_id") @db.Uuid
+  user        User   @relation(fields: [userId], references: [id])
+  partyNumber Int    @unique @map("party_number") // 1 = first party, 2 = second party
+  displayName String @map("display_name")
+
+  @@map("partners")
+}
+
+enum LedgerKind {
+  REVENUE_SUBSCRIPTION
+  REVENUE_CONSULTATION_COMMISSION
+  REVENUE_ADVERTISING
+  REVENUE_PARTNERSHIP
+  EXPENSE_MARKETING
+  EXPENSE_HOSTING
+  EXPENSE_EXTERNAL_SERVICE
+  EXPENSE_OPERATING
+  REFUND
+}
+
+// Append-only, hash-chained. Corrections are new REVERSAL entries.
+model LedgerEntry {
+  id          BigInt     @id @default(autoincrement())
+  occurredAt  DateTime   @map("occurred_at") @db.Timestamptz
+  period      String // YYYY-MM (Asia/Baghdad)
+  kind        LedgerKind
+  amountIqd   BigInt     @map("amount_iqd") // +revenue, −expense/refund
+  description String
+  paymentId   String?    @map("payment_id") @db.Uuid
+  reversesId  BigInt?    @map("reverses_id")
+  createdById String     @map("created_by_id") @db.Uuid
+  prevHash    String     @map("prev_hash")
+  hash        String     @unique
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([period])
+  @@map("ledger_entries")
+}
+
+enum GovernanceType {
+  REVENUE_POLICY
+  EXPENSE
+  PRICING
+  PAYMENT_DESTINATION
+  PARTNER_RIGHTS
+  LEDGER_CORRECTION
+}
+
+// Settings that the contract reserves to both partners (e.g. payment destinations).
+model PlatformSetting {
+  key                 String   @id
+  value               Json
+  governanceRequestId String?  @map("governance_request_id") @db.Uuid
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("platform_settings")
+}
+
+enum GovernanceStatus {
+  PENDING
+  EXECUTED
+  REJECTED
+  WITHDRAWN
+}
+
+// Any decision the contract reserves to both parties goes through here.
+model GovernanceRequest {
+  id           String           @id @default(uuid()) @db.Uuid
+  type         GovernanceType
+  title        String
+  payload      Json
+  status       GovernanceStatus @default(PENDING)
+  createdById  String           @map("created_by_id") @db.Uuid
+  approvals    String[] // partner user ids
+  rejectedById String?          @map("rejected_by_id") @db.Uuid
+  rejectReason String?          @map("reject_reason")
+  executedAt   DateTime?        @map("executed_at") @db.Timestamptz
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("governance_requests")
+}
+
+model RevenuePolicy {
+  id                    String   @id @default(uuid()) @db.Uuid
+  version               Int      @unique
+  firstPartyBps         Int      @map("first_party_bps") // 7000 = 70%
+  secondPartyBps        Int      @map("second_party_bps") // 3000 = 30%
+  investmentPrincipalIqd BigInt  @map("investment_principal_iqd")
+  recoveryBps           Int      @map("recovery_bps") // share of monthly net withheld for investment recovery
+  effectiveFrom         String   @map("effective_from") // YYYY-MM
+  governanceRequestId   String?  @map("governance_request_id") @db.Uuid
+  note                  String?
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("revenue_policies")
+}
+
+model MonthlySettlement {
+  id               String   @id @default(uuid()) @db.Uuid
+  period           String   @unique
+  policyVersion    Int      @map("policy_version")
+  revenueIqd       BigInt   @map("revenue_iqd")
+  deductionsIqd    BigInt   @map("deductions_iqd")
+  netIqd           BigInt   @map("net_iqd")
+  recoveryIqd      BigInt   @map("recovery_iqd")
+  distributableIqd BigInt   @map("distributable_iqd")
+  firstPartyIqd    BigInt   @map("first_party_iqd")
+  secondPartyIqd   BigInt   @map("second_party_iqd")
+  lastLedgerId     BigInt   @map("last_ledger_id")
+  hash             String
+  createdById      String   @map("created_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("monthly_settlements")
+}
+
+// ───────────────────────────── Audit log ────────────────────────────
+
+model AuditEvent {
+  id           BigInt   @id @default(autoincrement())
+  at           DateTime @default(now()) @db.Timestamptz
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id")
+  patientId    String?  @map("patient_id") @db.Uuid
+  orgId        String?  @map("org_id") @db.Uuid
+  ip           String?
+  meta         Json?
+  prevHash     String   @map("prev_hash")
+  hash         String   @unique
+
+  @@index([patientId, at])
+  @@index([actorUserId, at])
+  @@map("audit_events")
+}

@@ -1,0 +1,416 @@
+/**
+ * End-to-end tests against a real PostgreSQL database.
+ * They exercise the safety properties required by spec §29: privacy, tenant isolation,
+ * concurrency, idempotency, immutability and the contract's financial rules.
+ * All people and numbers here are synthetic.
+ */
+import { INestApplication } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
+import { Api, PDF, configureTestEnv, fakePhone, key, resetDatabase } from './helpers';
+
+configureTestEnv();
+
+// Imported after env configuration on purpose.
+import { ConsoleOtpSender } from '../src/auth/otp-sender';
+import { createApp } from '../src/bootstrap';
+import { normalizeIraqiMobile, toBaghdad } from '../src/common/iraq';
+
+let app: INestApplication;
+let db: PrismaClient;
+
+async function login(phone: string, name = 'مستخدم تجريبي'): Promise<Api> {
+  const anon = new Api(app);
+  await anon.post('/auth/otp/request', { phone }).expect(200);
+  const code = ConsoleOtpSender.outbox.get(normalizeIraqiMobile(phone)!)!;
+  const res = await anon.post('/auth/otp/verify', { phone, code, fullNameAr: name, deviceLabel: 'jest' }).expect(200);
+  return new Api(app, res.body.accessToken);
+}
+
+async function userId(api: Api) {
+  return (await api.get('/me').expect(200)).body.id as string;
+}
+
+// Shared world
+let admin: Api, docA: Api, docB: Api, pat1: Api, pat2: Api, pharmacist: Api, labTech: Api, recepY: Api;
+let docAId: string, docBId: string, pharmacistId: string;
+let clinicX: string, clinicY: string, pharmacy: string, lab: string;
+let p1: string, p2: string;
+const tomorrow = toBaghdad(new Date(Date.now() + 86400_000));
+
+beforeAll(async () => {
+  resetDatabase();
+  db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL } } });
+  app = await createApp();
+  await app.init();
+
+  const adminPhone = fakePhone();
+  await db.user.create({ data: { phone: normalizeIraqiMobile(adminPhone)!, fullNameAr: 'مشرف المنصة', platformRoles: ['SUPER_ADMIN'] } });
+  admin = await login(adminPhone);
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.$disconnect();
+});
+
+async function makeDoctor(name: string) {
+  const api = await login(fakePhone(), name);
+  const file = await api.upload('CREDENTIAL', PDF).expect(201);
+  await api
+    .put('/doctors/me/profile', { kind: 'DOCTOR', specialty: 'طب الأسرة', licenseNumber: `LIC-${key().slice(0, 6)}`, governorate: 'بغداد', credentialFileIds: [file.body.id], consultationFeeIqd: 25000 })
+    .expect(200);
+  const id = await userId(api);
+  await admin.post(`/admin/doctors/${id}/verify`, { decision: 'VERIFIED' }).expect(201);
+  return { api, id };
+}
+
+async function makeOrg(owner: Api, type: string, nameAr: string) {
+  const res = await owner.post('/orgs', { type, nameAr, governorate: 'بغداد', city: 'الكرادة' }).expect(201);
+  await admin.post(`/admin/orgs/${res.body.id}/verify`, { decision: 'VERIFIED' }).expect(201);
+  return res.body.id as string;
+}
+
+describe('authentication', () => {
+  it('rejects non-Iraqi numbers and requires a name for new accounts', async () => {
+    const anon = new Api(app);
+    await anon.post('/auth/otp/request', { phone: '+14155550000' }).expect(400);
+    const phone = fakePhone();
+    await anon.post('/auth/otp/request', { phone }).expect(200);
+    const code = ConsoleOtpSender.outbox.get(normalizeIraqiMobile(phone)!)!;
+    const r = await anon.post('/auth/otp/verify', { phone, code }).expect(400);
+    expect(r.body.code).toBe('NAME_REQUIRED');
+    const wrong = code === '000000' ? '111111' : '000000';
+    await anon.post('/auth/otp/verify', { phone, code: wrong, fullNameAr: 'اسم' }).expect(400);
+    await anon.post('/auth/otp/verify', { phone, code, fullNameAr: 'اسم جديد' }).expect(200);
+    // a code is single-use
+    await anon.post('/auth/otp/verify', { phone, code, fullNameAr: 'اسم جديد' }).expect(400);
+  });
+
+  it('rotates refresh tokens and revokes on logout', async () => {
+    const anon = new Api(app);
+    const phone = fakePhone();
+    await anon.post('/auth/otp/request', { phone }).expect(200);
+    const code = ConsoleOtpSender.outbox.get(normalizeIraqiMobile(phone)!)!;
+    const s = (await anon.post('/auth/otp/verify', { phone, code, fullNameAr: 'تجربة الجلسات' }).expect(200)).body;
+    const r1 = (await anon.post('/auth/refresh', { refreshToken: s.refreshToken }).expect(200)).body;
+    await anon.post('/auth/refresh', { refreshToken: s.refreshToken }).expect(403); // old one is dead
+    const api = new Api(app, r1.accessToken);
+    await api.get('/me').expect(200);
+    await api.post('/auth/logout').expect(204);
+    await api.get('/me').expect(401);
+  });
+
+  it('requires authentication for private routes', async () => {
+    await new Api(app).get('/me').expect(401);
+    await new Api(app, 'garbage').get('/me').expect(401);
+  });
+});
+
+describe('setup of a small synthetic network', () => {
+  it('creates verified doctors, organisations, staff and patients', async () => {
+    ({ api: docA, id: docAId } = await makeDoctor('د. أحمد التجريبي'));
+    ({ api: docB, id: docBId } = await makeDoctor('د. بشرى التجريبية'));
+    clinicX = await makeOrg(docA, 'CLINIC', 'عيادة إكس');
+    clinicY = await makeOrg(docB, 'CLINIC', 'عيادة واي');
+    await docA.post(`/orgs/${clinicX}/members`, { phone: (await docA.get('/me')).body.phone, role: 'DOCTOR' }).expect(201);
+    await docB.post(`/orgs/${clinicY}/members`, { phone: (await docB.get('/me')).body.phone, role: 'DOCTOR' }).expect(201);
+
+    const pharmOwner = await login(fakePhone(), 'مالك الصيدلية');
+    pharmacy = await makeOrg(pharmOwner, 'PHARMACY', 'صيدلية الرافدين التجريبية');
+    const phPhone = fakePhone();
+    pharmacist = await login(phPhone, 'صيدلاني تجريبي');
+    pharmacistId = await userId(pharmacist);
+    await pharmOwner.post(`/orgs/${pharmacy}/members`, { phone: phPhone, role: 'PHARMACIST' }).expect(201);
+
+    const labOwner = await login(fakePhone(), 'مالك المختبر');
+    lab = await makeOrg(labOwner, 'LABORATORY', 'مختبر تجريبي');
+    const ltPhone = fakePhone();
+    labTech = await login(ltPhone, 'فني مختبر');
+    await labOwner.post(`/orgs/${lab}/members`, { phone: ltPhone, role: 'LAB_TECH' }).expect(201);
+
+    const rPhone = fakePhone();
+    recepY = await login(rPhone, 'موظفة استقبال');
+    await docB.post(`/orgs/${clinicY}/members`, { phone: rPhone, role: 'RECEPTIONIST' }).expect(201);
+
+    pat1 = await login(fakePhone(), 'مريض أول');
+    pat2 = await login(fakePhone(), 'مريضة ثانية');
+    p1 = (await pat1.post('/patients/me', { firstNameAr: 'سالم', lastNameAr: 'تجريبي', sex: 'MALE', birthDate: '1990-05-01', governorate: 'بغداد' }).expect(201)).body.id;
+    p2 = (await pat2.post('/patients/me', { firstNameAr: 'ليلى', lastNameAr: 'تجريبية', sex: 'FEMALE', birthDate: '1985-02-11' }).expect(201)).body.id;
+    const me = (await pat1.get('/patients/me').expect(200)).body;
+    expect(me.enkiduId).toMatch(/^ENK-IQ-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+  }, 120_000);
+
+  it('started a free three-month trial on verification', async () => {
+    const sub = (await docA.get('/subscriptions/me').expect(200)).body.current;
+    expect(sub.effectiveStatus).toBe('TRIAL');
+    const months = (new Date(sub.endsAt).getTime() - new Date(sub.startsAt).getTime()) / (30 * 86400_000);
+    expect(months).toBeGreaterThan(2.9);
+  });
+});
+
+describe('privacy and access control', () => {
+  it('nobody without a care relationship can open a chart — not even admins', async () => {
+    await docB.get(`/patients/${p1}`).expect(404);
+    await admin.get(`/patients/${p1}`).expect(404);
+    await pharmacist.get(`/patients/${p1}`).expect(404);
+    await pat2.get(`/patients/${p1}`).expect(404);
+    await pat1.get(`/patients/${p1}`).expect(200);
+  });
+
+  it('there is no lookup of patients by Enkidu ID', async () => {
+    const me = (await pat1.get('/patients/me')).body;
+    await docB.get(`/patients/${me.enkiduId}`).expect(400); // not a UUID: no such route semantics
+    await docB.get(`/patients?enkiduId=${me.enkiduId}`).expect(404);
+  });
+
+  it('organisations are isolated from one another', async () => {
+    await recepY.get(`/orgs/${clinicX}/appointments?date=${tomorrow.dateStr}`).expect(403);
+    await recepY.get(`/orgs/${clinicY}/appointments?date=${tomorrow.dateStr}`).expect(200);
+  });
+});
+
+describe('appointments', () => {
+  let apptId: string;
+  let slot: string;
+
+  it('publishes availability and offers slots', async () => {
+    await docA.put('/doctors/me/availability', { orgId: clinicX, items: [{ weekday: tomorrow.weekday, startMinute: 8 * 60, endMinute: 14 * 60, slotMinutes: 30 }] }).expect(200);
+    const res = await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`).expect(200);
+    expect(res.body.slots.length).toBe(12);
+    slot = res.body.slots[0].startsAt;
+  });
+
+  it('prevents double booking under concurrency', async () => {
+    const [a, b] = await Promise.all([
+      pat1.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: slot, idempotencyKey: key() }),
+      pat2.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: slot, idempotencyKey: key() }),
+    ]);
+    const statuses = [a.status, b.status].sort();
+    expect(statuses).toEqual([201, 409]);
+    const winner = a.status === 201 ? a : b;
+    expect(winner.body.patientId).toBe(p1 === winner.body.patientId ? p1 : p2);
+    // make sure p1 owns an appointment with doctor A for the rest of the suite
+    if (winner.body.patientId !== p1) {
+      const res = await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`);
+      const r = await pat1.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: res.body.slots[0].startsAt, idempotencyKey: key() }).expect(201);
+      apptId = r.body.id;
+    } else apptId = winner.body.id;
+  });
+
+  it('returns the same booking for a retried request (idempotency)', async () => {
+    const res = await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`);
+    const k = key();
+    const first = await pat1.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: res.body.slots[1].startsAt, idempotencyKey: k }).expect(201);
+    const again = await pat1.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: res.body.slots[1].startsAt, idempotencyKey: k }).expect(201);
+    expect(again.body.id).toBe(first.body.id);
+    await pat1.post(`/appointments/${first.body.id}/cancel`, { reason: 'تجربة' }).expect(201);
+  });
+
+  it('booking gives the doctor (only) access to the chart', async () => {
+    await docA.get(`/patients/${p1}`).expect(200);
+    await docB.get(`/patients/${p1}`).expect(404);
+    const day = (await docA.get(`/appointments/doctor?date=${tomorrow.dateStr}`).expect(200)).body;
+    expect(day.some((a: { id: string }) => a.id === apptId)).toBe(true);
+  });
+});
+
+describe('clinical documentation', () => {
+  let encId: string;
+  it('drafts, signs and freezes a SOAP note', async () => {
+    const r = await docA
+      .post('/encounters', { patientId: p1, orgId: clinicX, content: { chiefComplaint: 'صداع', subjective: 'منذ يومين', vitals: { bpSystolic: 120, bpDiastolic: 80 }, assessment: 'صداع توتري', plan: 'راحة', diagnoses: [{ icd10: 'G44.2', text: 'Tension-type headache', primary: true }] } })
+      .expect(201);
+    encId = r.body.id;
+    await docA.put(`/encounters/${encId}/draft`, { content: { chiefComplaint: 'صداع شديد', assessment: 'صداع توتري', plan: 'راحة وسوائل' } }).expect(200);
+    await pat1.get(`/encounters/${encId}`).expect(404); // draft is invisible to the patient
+    await docA.post(`/encounters/${encId}/sign`).expect(201);
+    const edit = await docA.put(`/encounters/${encId}/draft`, { content: { chiefComplaint: 'تغيير صامت' } });
+    expect(edit.status).toBe(409);
+  });
+
+  it('the database itself refuses to alter a signed version', async () => {
+    await expect(db.$executeRawUnsafe(`UPDATE encounter_versions SET content_hash='x' WHERE encounter_id='${encId}'`)).rejects.toThrow(/cannot be modified/);
+  });
+
+  it('stores clinical text encrypted at rest', async () => {
+    const v = await db.encounterVersion.findFirstOrThrow({ where: { encounterId: encId } });
+    expect(v.contentCipher.startsWith('v1.')).toBe(true);
+    expect(v.contentCipher).not.toContain('صداع');
+  });
+
+  it('corrections create a traceable amendment', async () => {
+    await docA.post(`/encounters/${encId}/amend`, { reason: 'تصحيح الخطة', content: { chiefComplaint: 'صداع شديد', assessment: 'صداع توتري', plan: 'باراسيتامول عند الحاجة' } }).expect(201);
+    const versions = (await docA.get(`/encounters/${encId}/versions`).expect(200)).body;
+    expect(versions.map((v: { version: number }) => v.version)).toEqual([1, 2]);
+    expect(versions[1].amendmentReason).toBe('تصحيح الخطة');
+    await pat1.get(`/encounters/${encId}`).expect(404);
+    await docA.post(`/encounters/${encId}/release`, { released: true }).expect(201);
+    const seen = (await pat1.get(`/encounters/${encId}`).expect(200)).body;
+    expect(seen.content.plan).toBe('باراسيتامول عند الحاجة');
+  });
+});
+
+describe('e-prescribing and dispensing', () => {
+  let rx: { id: string; qrPayload: string; items: { id: string }[] };
+
+  it('blocks a prescription that matches a recorded allergy unless the doctor overrides', async () => {
+    await pat1.post(`/patients/${p1}/allergies`, { substance: 'Amoxicillin', severity: 'SEVERE' }).expect(201);
+    const body = {
+      patientId: p1,
+      orgId: clinicX,
+      items: [{ medicationName: 'Amoxicillin 500mg', genericName: 'amoxicillin', strength: '500 mg', dosageForm: 'capsule', route: 'oral', frequency: 'كل 8 ساعات', durationDays: 7, quantity: 21 }],
+      idempotencyKey: key(),
+    };
+    const blocked = await docA.post('/prescriptions', body).expect(422);
+    expect(blocked.body.code).toBe('ALLERGY_CONFLICT');
+    const ok = await docA.post('/prescriptions', { ...body, allergyOverrideReason: 'تم التحقق من عدم وجود تحسس حقيقي بعد الفحص' }).expect(201);
+    rx = ok.body;
+    expect(ok.body.interactionCheck).toBe('UNAVAILABLE');
+    expect(rx.qrPayload).toMatch(/^ENKIDU:RX:RX-\d{6}-[0-9A-Z]{6}:/);
+  });
+
+  it('public verification confirms authenticity without revealing the patient', async () => {
+    const v = (await new Api(app).get(`/public/prescriptions/verify?code=${encodeURIComponent(rx.qrPayload)}`).expect(200)).body;
+    expect(v.valid).toBe(true);
+    expect(JSON.stringify(v)).not.toContain('سالم');
+    const bad = (await new Api(app).get(`/public/prescriptions/verify?code=${encodeURIComponent(rx.qrPayload.slice(0, -2) + 'zz')}`).expect(200)).body;
+    expect(bad.valid).toBe(false);
+  });
+
+  it('pharmacist gets need-to-know data only', async () => {
+    const view = (await pharmacist.post('/pharmacy/prescriptions/lookup', { pharmacyOrgId: pharmacy, code: rx.qrPayload }).expect(201)).body;
+    expect(view.allergies[0].substance).toBe('Amoxicillin');
+    expect(view).not.toHaveProperty('encounter');
+    expect(JSON.stringify(view)).not.toContain('صداع'); // no diagnoses or notes
+    await pharmacist.get(`/patients/${p1}`).expect(404);
+  });
+
+  it('dispenses partially, never twice, never more than prescribed', async () => {
+    const itemId = rx.items[0].id;
+    const k = key();
+    const [a, b] = await Promise.all([
+      pharmacist.post(`/pharmacy/prescriptions/${rx.id}/dispense`, { pharmacyOrgId: pharmacy, lines: [{ itemId, quantity: 10 }], idempotencyKey: k }),
+      pharmacist.post(`/pharmacy/prescriptions/${rx.id}/dispense`, { pharmacyOrgId: pharmacy, lines: [{ itemId, quantity: 10 }], idempotencyKey: k }),
+    ]);
+    expect([a.status, b.status].filter((s) => s === 201).length).toBeGreaterThanOrEqual(1);
+    const total = await db.dispense.aggregate({ _sum: { quantity: true }, where: { prescriptionItemId: itemId } });
+    expect(total._sum.quantity).toBe(10);
+    const over = await pharmacist.post(`/pharmacy/prescriptions/${rx.id}/dispense`, { pharmacyOrgId: pharmacy, lines: [{ itemId, quantity: 12 }], idempotencyKey: key() });
+    expect(over.status).toBe(409);
+    const rest = await pharmacist.post(`/pharmacy/prescriptions/${rx.id}/dispense`, { pharmacyOrgId: pharmacy, lines: [{ itemId, quantity: 11 }], idempotencyKey: key() }).expect(201);
+    expect(rest.body.status).toBe('DISPENSED');
+    await pharmacist.post(`/pharmacy/prescriptions/${rx.id}/dispense`, { pharmacyOrgId: pharmacy, lines: [{ itemId, quantity: 1 }], idempotencyKey: key() }).expect(409);
+  });
+
+  it('laboratory staff and other doctors cannot alter a prescription', async () => {
+    await labTech.post(`/prescriptions/${rx.id}/cancel`, { reason: 'محاولة غير مصرح بها' }).expect(404);
+    await docB.post(`/prescriptions/${rx.id}/cancel`, { reason: 'محاولة غير مصرح بها' }).expect(404);
+  });
+});
+
+describe('QR sharing, revocation and emergency access', () => {
+  it('a one-time QR token grants time-limited access that the patient can revoke', async () => {
+    const t = (await pat2.post(`/patients/${p2}/share-tokens`, { grantHours: 2 }).expect(201)).body;
+    expect(t.qrPayload).toMatch(/^ENKIDU:SHARE:/);
+    const g = (await docB.post('/patients/share/redeem', { token: t.qrPayload }).expect(201)).body;
+    await docB.get(`/patients/${p2}`).expect(200);
+    await docA.post('/patients/share/redeem', { token: t.qrPayload }).expect(400); // single use
+    await pat2.delete(`/patients/${p2}/grants/${g.grantId}`).expect(204);
+    await docB.get(`/patients/${p2}`).expect(404);
+  });
+
+  it('emergency access is justified, audited, notified and not revocable by the patient', async () => {
+    await docB.post(`/patients/${p1}/emergency-access`, { justification: 'قصير' }).expect(400);
+    const g = (await docB.post(`/patients/${p1}/emergency-access`, { justification: 'المريض فاقد للوعي في الطوارئ ويحتاج معرفة الحساسية' }).expect(201)).body;
+    await docB.get(`/patients/${p1}`).expect(200);
+    const notes = (await pat1.get('/notifications').expect(200)).body.items;
+    expect(notes.some((n: { type: string }) => n.type === 'EMERGENCY_ACCESS')).toBe(true);
+    await pat1.delete(`/patients/${p1}/grants/${g.grantId}`).expect(404);
+    const log = (await pat1.get(`/patients/${p1}/access-log`).expect(200)).body;
+    expect(log.some((e: { action: string }) => e.action === 'EMERGENCY_ACCESS')).toBe(true);
+  });
+});
+
+describe('secure messaging', () => {
+  it('patient ↔ treating doctor only; bodies encrypted; admins cannot read', async () => {
+    const conv = (await pat1.post('/conversations', { userId: docAId }).expect(201)).body;
+    await pat2.post('/conversations', { userId: docBId }).expect(403); // grant was revoked earlier
+    const clientId = key();
+    await pat1.post(`/conversations/${conv.id}/messages`, { body: 'دكتور، هل أستمر بالدواء؟', clientId }).expect(201);
+    const dup = (await pat1.post(`/conversations/${conv.id}/messages`, { body: 'دكتور، هل أستمر بالدواء؟', clientId }).expect(201)).body;
+    expect(dup.duplicate).toBe(true);
+    const raw = await db.message.findFirstOrThrow({ where: { conversationId: conv.id } });
+    expect(raw.bodyCipher).not.toContain('دكتور');
+    const msgs = (await docA.get(`/conversations/${conv.id}/messages`).expect(200)).body;
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].body).toBe('دكتور، هل أستمر بالدواء؟');
+    await admin.get(`/conversations/${conv.id}/messages`).expect(404);
+  });
+});
+
+describe('audit trail', () => {
+  it('is hash-chained and cannot be edited', async () => {
+    const v = (await db.auditEvent.count()) > 0;
+    expect(v).toBe(true);
+    await db.user.update({ where: { phone: (await db.user.findFirstOrThrow({ where: { platformRoles: { has: 'SUPER_ADMIN' } } })).phone }, data: { platformRoles: ['SUPER_ADMIN', 'AUDITOR'] } });
+    const chain = (await admin.get('/admin/audit/verify').expect(200)).body;
+    expect(chain.ok).toBe(true);
+    await expect(db.$executeRawUnsafe(`UPDATE audit_events SET action='X'`)).rejects.toThrow(/append-only/);
+    await expect(db.$executeRawUnsafe(`DELETE FROM audit_events`)).rejects.toThrow(/append-only/);
+  });
+});
+
+describe('partnership finance (contract arts. 4, 5, 9)', () => {
+  let partner1: Api, partner2: Api, p1Id: string;
+
+  beforeAll(async () => {
+    const ph1 = fakePhone();
+    const ph2 = fakePhone();
+    partner1 = await login(ph1, 'الطرف الأول');
+    partner2 = await login(ph2, 'الطرف الثاني');
+    p1Id = await userId(partner1);
+    await db.partner.create({ data: { userId: p1Id, partyNumber: 1, displayName: 'الطرف الأول' } });
+    await db.partner.create({ data: { userId: await userId(partner2), partyNumber: 2, displayName: 'الطرف الثاني' } });
+  });
+
+  it('reproduces the contract worked example: 1,000,000 revenue − 200,000 promotion → 560,000 / 240,000', async () => {
+    // The seeded policy starts with the contract month (2026-12); a closed past month is needed for a
+    // settlement, so both partners jointly approve the same 70/30 policy from 2026-11 for this test.
+    const pol = (await partner1.post('/governance', { type: 'REVENUE_POLICY', title: 'سياسة العقد', payload: { firstPartyBps: 7000, recoveryBps: 0, effectiveFrom: '2026-11' } }).expect(201)).body;
+    await partner2.post(`/governance/${pol.id}/approve`).expect(201);
+    await partner1.post('/finance/revenue', { kind: 'REVENUE_ADVERTISING', amountIqd: 1_000_000, description: 'إيراد إعلانات تجريبي', occurredOn: '2026-11-15' }).expect(201);
+    const g = (await partner1.post('/governance', { type: 'EXPENSE', title: 'حملة ترويج', payload: { kind: 'EXPENSE_MARKETING', amountIqd: 200_000, description: 'ترويج تجريبي', occurredOn: '2026-11-16' } }).expect(201)).body;
+    expect(await db.ledgerEntry.count({ where: { kind: 'EXPENSE_MARKETING' } })).toBe(0); // one approval is not enough
+    const done = (await partner2.post(`/governance/${g.id}/approve`).expect(201)).body;
+    expect(done.status).toBe('EXECUTED');
+    const s = (await partner2.post('/finance/settlements', { period: '2026-11' }).expect(201)).body;
+    expect(s.netIqd).toBe('800000');
+    expect(s.firstPartyIqd).toBe('560000');
+    expect(s.secondPartyIqd).toBe('240000');
+    await partner1.post('/finance/settlements', { period: '2026-11' }).expect(409);
+  });
+
+  it('a single partner cannot change the split, and admins cannot strip partner rights', async () => {
+    const g = (await partner1.post('/governance', { type: 'REVENUE_POLICY', title: 'تغيير النسب', payload: { firstPartyBps: 9000, recoveryBps: 0, effectiveFrom: '2027-01' } }).expect(201)).body;
+    await partner1.post(`/governance/${g.id}/approve`).expect(201);
+    expect(await db.revenuePolicy.count()).toBe(2); // seed + the jointly approved one above
+    await partner2.post(`/governance/${g.id}/reject`, { reason: 'غير موافق' }).expect(201);
+    await admin.post('/governance', { type: 'REVENUE_POLICY', title: 'محاولة إدارية', payload: { firstPartyBps: 5000, recoveryBps: 0, effectiveFrom: '2027-01' } }).expect(403);
+    await admin.put(`/admin/users/${p1Id}/roles`, { roles: [] }).expect(403);
+  });
+
+  it('the ledger is append-only and verifiable', async () => {
+    expect((await partner1.get('/finance/ledger/verify').expect(200)).body.ok).toBe(true);
+    await expect(db.$executeRawUnsafe(`UPDATE ledger_entries SET amount_iqd = 1`)).rejects.toThrow(/append-only/);
+  });
+
+  it('never simulates an online card payment', async () => {
+    const r = await docA.post('/payments', { purpose: 'SUBSCRIPTION', planCode: 'DOCTOR_ANNUAL', method: 'RAFIDAIN_MASTERCARD', idempotencyKey: key() }).expect(503);
+    expect(r.body.code).toBe('GATEWAY_NOT_CONFIGURED');
+  });
+
+  it('finance views are closed to clinicians and patients', async () => {
+    await docA.get('/finance/dashboard').expect(403);
+    await pat1.get('/finance/ledger').expect(403);
+  });
+});

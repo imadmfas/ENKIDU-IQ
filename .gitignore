@@ -1,0 +1,25 @@
+# secrets — never commit
+.env
+*.env
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+
+# build output
+node_modules/
+dist/
+coverage/
+backend/storage/
+app/build/
+app/.dart_tool/
+app/.flutter-plugins*
+app/.packages
+app/ios/Pods/
+app/android/.gradle/
+app/android/local.properties
+*.iml
+.idea/
+.DS_Store
