@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Enkidu IQ">
+  <title>Enkidu IQ</title>
+  <defs>
+    <linearGradient id="enk-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E8C82"/>
+      <stop offset="1" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <radialGradient id="enk-gold" cx="0.38" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#F6DC8C"/>
+      <stop offset="1" stop-color="#B9821A"/>
+    </radialGradient>
+  </defs>
+  <g fill="url(#enk-g)">
+    <path d="M172.0,44.0 L340.0,44.0 L286.0,126.0 L281.0,212.0 L231.0,212.0 L226.0,126.0 Z"/>
+    <path d="M468.0,172.0 L468.0,340.0 L386.0,286.0 L300.0,281.0 L300.0,231.0 L386.0,226.0 Z"/>
+    <path d="M340.0,468.0 L172.0,468.0 L226.0,386.0 L231.0,300.0 L281.0,300.0 L286.0,386.0 Z"/>
+    <path d="M44.0,340.0 L44.0,172.0 L126.0,226.0 L212.0,231.0 L212.0,281.0 L126.0,286.0 Z"/>
+  </g>
+  <g fill="#FFFFFF" fill-opacity="0.22">
+    <path d="M214.0,62.0 L298.0,62.0 L256.0,108.0 Z"/>
+    <path d="M450.0,214.0 L450.0,298.0 L404.0,256.0 Z"/>
+    <path d="M298.0,450.0 L214.0,450.0 L256.0,404.0 Z"/>
+    <path d="M62.0,298.0 L62.0,214.0 L108.0,256.0 Z"/>
+  </g>
+  <circle cx="256" cy="256" r="50" fill="url(#enk-gold)" stroke="none" stroke-width="14"/>
+</svg>
