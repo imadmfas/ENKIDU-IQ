@@ -1,7 +1,7 @@
 name: Deploy web app (GitHub Pages)
 
-# Publishes the Flutter web/PWA build. Runs only when the repository variable
-# API_BASE_URL is set to the public HTTPS address of a deployed API.
+# Publishes the Flutter web/PWA build. The API address comes from the repository
+# variable API_BASE_URL; until it is set, the staging API on Render is used.
 on:
   workflow_dispatch:
   push:
@@ -19,7 +19,6 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ vars.API_BASE_URL != '' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: app } }
     steps:
@@ -27,7 +26,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: flutter pub get
-      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }}
+      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://enkidu-iq-api-staging.onrender.com' }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: app/build/web }
   deploy:
