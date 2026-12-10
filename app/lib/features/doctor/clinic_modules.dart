@@ -200,6 +200,7 @@ const expenseCategories = <String, List<String>>{
   'ELECTRICITY': ['الكهرباء والمولدة', 'Electricity'],
   'SALARIES': ['رواتب الموظفين', 'Salaries'],
   'SUPPLIES': ['مستلزمات طبية', 'Supplies'],
+  'DENTAL_LAB': ['مختبر التعويضات', 'Dental lab'],
   'MAINTENANCE': ['صيانة', 'Maintenance'],
   'OTHER': ['أخرى', 'Other'],
 };
@@ -209,6 +210,7 @@ IconData expenseIcon(String c) => switch (c) {
       'ELECTRICITY' => Icons.bolt_rounded,
       'SALARIES' => Icons.badge_rounded,
       'SUPPLIES' => Icons.inventory_2_rounded,
+      'DENTAL_LAB' => Icons.precision_manufacturing_outlined,
       'MAINTENANCE' => Icons.build_rounded,
       _ => Icons.receipt_rounded,
     };
@@ -394,6 +396,8 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
         final closures = (d[1] as List).cast<Map<String, dynamic>>();
         final agenda = (d[2] as List).cast<Map<String, dynamic>>();
         final fee = TextEditingController(text: '${settings['consultationFeeIqd'] ?? ''}');
+        final chairs = TextEditingController(text: '${settings['chairs'] ?? 2}');
+        final dental = settings['kind'] == 'DENTIST';
         return PageBody(onRefresh: reload, children: [
           Section(
             title: tr(context, 'الحجز والكشفية', 'Booking & fee'),
@@ -416,6 +420,17 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                   child: Text(tr(context, 'حفظ', 'Save')),
                 ),
               ]),
+              if (dental) ...[
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: TextField(controller: chairs, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr(context, 'عدد كراسي الأسنان', 'Dental chairs')))),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () => guard(context, () => api.put('/doctors/me/settings', {'chairs': (int.tryParse(chairs.text) ?? 1).clamp(1, 20)}), success: tr(context, 'حُفظ', 'Saved')),
+                    child: Text(tr(context, 'حفظ', 'Save')),
+                  ),
+                ]),
+              ],
             ]),
           ),
           const AvailabilityEditor(),

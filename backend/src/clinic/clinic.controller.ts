@@ -13,6 +13,7 @@ import { clinicInsights } from './insights';
 class SettingsDto {
   @IsOptional() @IsBoolean() autoAcceptBookings?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) consultationFeeIqd?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(20) chairs?: number;
 }
 class ClosureDto {
   @IsDateString() fromDate: string;
@@ -41,7 +42,7 @@ class InvestigationUpdateDto {
 }
 class ExpenseDto {
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) period: string;
-  @IsIn(['RENT', 'ELECTRICITY', 'SALARIES', 'SUPPLIES', 'MAINTENANCE', 'OTHER']) category: string;
+  @IsIn(['RENT', 'ELECTRICITY', 'SALARIES', 'SUPPLIES', 'DENTAL_LAB', 'MAINTENANCE', 'OTHER']) category: string;
   @IsInt() @Min(1) @Max(1_000_000_000) amountIqd: number;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
@@ -66,9 +67,16 @@ export class ClinicController {
 
   @Get('clinic/board')
   async board(@CurrentUser() user: AuthUser, @Query('date') date?: string) {
-    await this.access.requireVerifiedClinician(user.id);
+    const profile = await this.access.requireVerifiedClinician(user.id);
     const day = date && isValidDateStr(date) ? date : toBaghdad(new Date()).dateStr;
     const { from, to } = baghdadDayRange(day);
+    const dental = profile.kind === 'DENTIST';
+    const [dentalPaid, sessionsDone] = dental
+      ? await Promise.all([
+          this.prisma.dentalPayment.aggregate({ where: { treatment: { dentistUserId: user.id }, createdAt: { gte: from, lt: to } }, _sum: { amountIqd: true } }),
+          this.prisma.dentalTreatment.count({ where: { dentistUserId: user.id, updatedAt: { gte: from, lt: to }, sessionsDone: { gt: 0 } } }),
+        ])
+      : [null, 0];
     const [visits, requests, openInv, readyInv, agenda] = await Promise.all([
       this.prisma.appointment.findMany({
         where: { doctorUserId: user.id, startsAt: { gte: from, lt: to }, status: { notIn: ['REQUESTED', 'WAITLISTED'] } },
@@ -88,6 +96,8 @@ export class ClinicController {
     const count = (s: string) => visits.filter((v) => v.status === s).length;
     return {
       date: day,
+      kind: profile.kind,
+      chairs: profile.chairs,
       stats: {
         total: visits.length,
         booked: count('BOOKED'),
@@ -97,7 +107,9 @@ export class ClinicController {
         noShow: count('NO_SHOW'),
         cancelled: count('CANCELLED'),
         avgWaitMinutes: waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : null,
-        revenuePaidIqd: visits.filter((v) => v.paid).reduce((s, v) => s + (v.feeIqd ?? 0), 0),
+        revenuePaidIqd: visits.filter((v) => v.paid).reduce((s, v) => s + (v.feeIqd ?? 0), 0) + (dentalPaid?._sum.amountIqd ?? 0),
+        treatmentPaymentsIqd: dentalPaid?._sum.amountIqd ?? 0,
+        treatmentSessions: sessionsDone,
         revenueUnpaidIqd: visits.filter((v) => !v.paid && ['CHECKED_IN', 'IN_EXAM', 'COMPLETED'].includes(v.status)).reduce((s, v) => s + (v.feeIqd ?? 0), 0),
         pendingRequests: requests.filter((r) => r.status === 'REQUESTED').length,
         waitlisted: requests.filter((r) => r.status === 'WAITLISTED').length,
@@ -115,14 +127,14 @@ export class ClinicController {
   @Get('doctors/me/settings')
   async settings(@CurrentUser() user: AuthUser) {
     const p = await this.access.requireVerifiedClinician(user.id);
-    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd };
+    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd, chairs: p.chairs, kind: p.kind };
   }
 
   @Put('doctors/me/settings')
   async saveSettings(@CurrentUser() user: AuthUser, @Body() dto: SettingsDto) {
     await this.access.requireVerifiedClinician(user.id);
     const p = await this.prisma.doctorProfile.update({ where: { userId: user.id }, data: dto });
-    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd };
+    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd, chairs: p.chairs, kind: p.kind };
   }
 
   @Get('doctors/me/closures')
@@ -271,12 +283,14 @@ export class ClinicController {
     const from = fromBaghdad(`${period}-01`, 0);
     const [y, m] = period.split('-').map(Number);
     const to = fromBaghdad(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`, 0);
-    const [visits, expenses] = await Promise.all([
+    const [visits, expenses, treatmentPaid] = await Promise.all([
       this.prisma.appointment.findMany({ where: { orgId, startsAt: { gte: from, lt: to } }, select: { status: true, feeIqd: true, paid: true, arrivedAt: true, examStartedAt: true, visitType: true } }),
       this.prisma.clinicExpense.findMany({ where: { orgId, period } }),
+      this.prisma.dentalPayment.aggregate({ where: { orgId, createdAt: { gte: from, lt: to } }, _sum: { amountIqd: true } }),
     ]);
     const seen = visits.filter((v) => v.status === 'COMPLETED');
-    const revenueIqd = visits.filter((v) => v.paid).reduce((s, v) => s + (v.feeIqd ?? 0), 0);
+    const treatmentRevenueIqd = treatmentPaid._sum.amountIqd ?? 0; // dental instalments
+    const revenueIqd = visits.filter((v) => v.paid).reduce((s, v) => s + (v.feeIqd ?? 0), 0) + treatmentRevenueIqd;
     const unpaidIqd = seen.filter((v) => !v.paid).reduce((s, v) => s + (v.feeIqd ?? 0), 0);
     const byCategory: Record<string, number> = {};
     for (const e of expenses) byCategory[e.category] = (byCategory[e.category] ?? 0) + e.amountIqd;
@@ -289,6 +303,7 @@ export class ClinicController {
       noShows: visits.filter((v) => v.status === 'NO_SHOW').length,
       paidVisits: visits.filter((v) => v.paid).length,
       revenueIqd,
+      treatmentRevenueIqd,
       unpaidIqd,
       expensesIqd,
       expensesByCategory: byCategory,

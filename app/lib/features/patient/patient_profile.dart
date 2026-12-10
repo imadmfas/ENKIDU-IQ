@@ -387,16 +387,17 @@ class _DependentTimeline extends StatelessWidget {
 }
 
 class UploadDocumentScreen extends StatefulWidget {
-  const UploadDocumentScreen({super.key, required this.patientId, this.orgId});
+  const UploadDocumentScreen({super.key, required this.patientId, this.orgId, this.initialKind});
   final String patientId;
   final String? orgId;
+  final String? initialKind;
   @override
   State<UploadDocumentScreen> createState() => _UploadDocumentScreenState();
 }
 
 class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
   final title = TextEditingController();
-  String kind = 'LAB_REPORT';
+  late String kind = widget.initialKind ?? 'LAB_REPORT';
   PlatformFile? file;
   Uint8List? bytes;
   bool busy = false;

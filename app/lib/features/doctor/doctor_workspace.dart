@@ -7,12 +7,15 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../common/chat.dart';
 import '../common/scan_input.dart';
+import '../dental/dental_modules.dart';
 import 'clinic_modules.dart';
 import 'cockpit.dart';
 import 'patient_chart.dart';
 
 class DoctorWorkspace extends StatefulWidget {
-  const DoctorWorkspace({super.key});
+  const DoctorWorkspace({super.key, this.dental = false});
+  /// Dentists get their own cockpit (chairs, tooth chart) and a treatment-plans tab.
+  final bool dental;
   @override
   State<DoctorWorkspace> createState() => _DoctorWorkspaceState();
 }
@@ -24,13 +27,21 @@ class _DoctorWorkspaceState extends State<DoctorWorkspace> {
     final s = context.watch<Session>();
     if (!s.doctorVerified) return const DoctorProfileScreen();
     return Scaffold(
-      body: IndexedStack(index: tab, children: const [ClinicCockpit(), InvestigationsTracker(), ClinicFinanceScreen(), ConversationsView(), ClinicSettingsScreen()]),
+      body: IndexedStack(index: tab, children: [
+        ClinicCockpit(dental: widget.dental),
+        widget.dental ? const TreatmentPlansTab() : const InvestigationsTracker(),
+        const ClinicFinanceScreen(),
+        const ConversationsView(),
+        const ClinicSettingsScreen(),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: [
           NavigationDestination(icon: const Icon(Icons.dashboard_outlined), selectedIcon: const Icon(Icons.dashboard_rounded), label: tr(context, 'العيادة', 'Clinic')),
-          NavigationDestination(icon: const Icon(Icons.biotech_outlined), selectedIcon: const Icon(Icons.biotech_rounded), label: tr(context, 'الفحوصات', 'Tests')),
+          widget.dental
+              ? NavigationDestination(icon: const Icon(Icons.checklist_rtl_outlined), selectedIcon: const Icon(Icons.checklist_rtl_rounded), label: tr(context, 'خطط العلاج', 'Plans'))
+              : NavigationDestination(icon: const Icon(Icons.biotech_outlined), selectedIcon: const Icon(Icons.biotech_rounded), label: tr(context, 'الفحوصات', 'Tests')),
           NavigationDestination(icon: const Icon(Icons.account_balance_wallet_outlined), selectedIcon: const Icon(Icons.account_balance_wallet_rounded), label: tr(context, 'الحسابات', 'Accounts')),
           NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const Icon(Icons.chat_bubble_rounded), label: tr(context, 'الرسائل', 'Messages')),
           NavigationDestination(icon: const Icon(Icons.tune_outlined), selectedIcon: const Icon(Icons.tune_rounded), label: tr(context, 'الإعدادات', 'Settings')),

@@ -3,19 +3,24 @@ import 'package:provider/provider.dart';
 
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../core/tooth_icon.dart';
 import '../../core/ui.dart';
 
 /// Visual metadata for each trial persona.
 class PersonaInfo {
-  const PersonaInfo(this.ar, this.en, this.descAr, this.descEn, this.icon, this.color);
+  const PersonaInfo(this.ar, this.en, this.descAr, this.descEn, this.icon, this.color, {this.tooth = false});
   final String ar, en, descAr, descEn;
   final IconData icon;
   final Color color;
+  final bool tooth;
 }
+
+Widget personaGlyph(PersonaInfo i, double size) => i.tooth ? ToothIcon(size: size, color: i.color) : Icon(i.icon, color: i.color, size: size);
 
 const personaInfo = <String, PersonaInfo>{
   'patient': PersonaInfo('مريض', 'Patient', 'بطاقتك الصحية، مواعيدك، وصفاتك، وتذكير الدواء', 'Health card, appointments, prescriptions, reminders', Icons.favorite_rounded, Color(0xFFE2557A)),
   'doctor': PersonaInfo('طبيب', 'Doctor', 'مواعيد اليوم، ملف المريض، التقرير الطبي والوصفة', 'Today’s list, charts, notes and prescriptions', Icons.medical_services_rounded, EnkColors.teal),
+  'dentist': PersonaInfo('طبيب أسنان', 'Dentist', 'مخطط الأسنان التفاعلي، كراسي العيادة، خطط العلاج والأقساط', 'Interactive tooth chart, chairs, treatment plans and instalments', Icons.sentiment_satisfied_alt_rounded, Color(0xFF00897B), tooth: true),
   'pharmacist': PersonaInfo('صيدلية', 'Pharmacy', 'استلام الوصفات الإلكترونية وصرفها', 'Receive and dispense e-prescriptions', Icons.local_pharmacy_rounded, Color(0xFF2E7D32)),
   'receptionist': PersonaInfo('استقبال العيادة', 'Clinic reception', 'تسجيل المراجعين والحجز وطابور الانتظار', 'Register walk-ins, book, manage the queue', Icons.event_available_rounded, Color(0xFF6D4CC2)),
   'labTech': PersonaInfo('مختبر وأشعة', 'Lab & imaging', 'إرفاق نتائج التحاليل والصور بسجل المريض', 'Attach results and images to the record', Icons.biotech_rounded, Color(0xFF0277BD)),
@@ -178,7 +183,7 @@ class _PersonaCard extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(color: info.color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
-              child: busy ? Padding(padding: const EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2.5, color: info.color)) : Icon(info.icon, color: info.color, size: 28),
+              child: busy ? Padding(padding: const EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2.5, color: info.color)) : personaGlyph(info, 28),
             ),
             const Spacer(),
             Text(tr(context, info.ar, info.en), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),

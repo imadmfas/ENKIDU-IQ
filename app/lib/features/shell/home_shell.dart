@@ -21,6 +21,7 @@ class HomeShell extends StatelessWidget {
   static String label(BuildContext c, Workspace w) => switch (w) {
         Workspace.patient => tr(c, 'صحتي', 'My health'),
         Workspace.doctor => tr(c, 'عيادتي', 'My practice'),
+        Workspace.dentist => tr(c, 'عيادة الأسنان', 'Dental clinic'),
         Workspace.frontDesk => tr(c, 'الاستقبال', 'Front desk'),
         Workspace.pharmacy => tr(c, 'الصيدلية', 'Pharmacy'),
         Workspace.lab => tr(c, 'المختبر والأشعة', 'Lab & imaging'),
@@ -32,6 +33,7 @@ class HomeShell extends StatelessWidget {
   static IconData icon(Workspace w) => switch (w) {
         Workspace.patient => Icons.favorite_outline,
         Workspace.doctor => Icons.medical_services_outlined,
+        Workspace.dentist => Icons.sentiment_satisfied_alt_outlined,
         Workspace.frontDesk => Icons.event_available_outlined,
         Workspace.pharmacy => Icons.local_pharmacy_outlined,
         Workspace.lab => Icons.biotech_outlined,
@@ -47,6 +49,7 @@ class HomeShell extends StatelessWidget {
     final body = switch (w) {
       Workspace.patient => const PatientWorkspace(),
       Workspace.doctor => const DoctorWorkspace(),
+      Workspace.dentist => const DoctorWorkspace(dental: true),
       Workspace.frontDesk => const FrontDeskWorkspace(),
       Workspace.pharmacy => const PharmacyWorkspace(),
       Workspace.lab => const LabWorkspace(),
@@ -147,7 +150,7 @@ Future<void> showPersonaSwitcher(BuildContext context) async {
               final i = personaInfo[p.id]!;
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                leading: CircleAvatar(backgroundColor: i.color.withValues(alpha: 0.12), child: Icon(i.icon, color: i.color)),
+                leading: CircleAvatar(backgroundColor: i.color.withValues(alpha: 0.12), child: personaGlyph(i, 22)),
                 title: Text(tr(context, i.ar, i.en), style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(tr(context, i.descAr, i.descEn)),
                 trailing: s.persona == p.id ? const Icon(Icons.check_circle, color: Colors.teal) : null,

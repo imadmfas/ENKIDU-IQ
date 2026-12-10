@@ -5,7 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'api.dart';
 
-enum Workspace { patient, doctor, frontDesk, pharmacy, lab, orgAdmin, platformAdmin, finance }
+enum Workspace { patient, doctor, dentist, frontDesk, pharmacy, lab, orgAdmin, platformAdmin, finance }
 
 /// Trial personas (staging only). Each maps to a synthetic demo account on the server.
 class Persona {
@@ -17,6 +17,7 @@ class Persona {
 const demoPersonas = [
   Persona('patient', Workspace.patient),
   Persona('doctor', Workspace.doctor),
+  Persona('dentist', Workspace.dentist),
   Persona('pharmacist', Workspace.pharmacy),
   Persona('receptionist', Workspace.frontDesk),
   Persona('labTech', Workspace.lab),
@@ -45,6 +46,7 @@ class Session extends ChangeNotifier {
   String get name => (me?['fullNameAr'] as String?) ?? '';
   Map<String, dynamic>? get patient => me?['patient'] as Map<String, dynamic>?;
   Map<String, dynamic>? get doctor => me?['doctor'] as Map<String, dynamic>?;
+  bool get isDentist => doctor?['kind'] == 'DENTIST';
   bool get doctorVerified => doctor?['verificationStatus'] == 'VERIFIED';
   List<Map<String, dynamic>> get memberships => ((me?['memberships'] as List?) ?? const []).cast<Map<String, dynamic>>();
   List<String> get platformRoles => ((me?['platformRoles'] as List?) ?? const []).cast<String>();
@@ -56,7 +58,7 @@ class Session extends ChangeNotifier {
   /// Workspaces derived from what the server says this person is — never from client claims.
   List<Workspace> get workspaces {
     final w = <Workspace>[];
-    if (doctor != null) w.add(Workspace.doctor);
+    if (doctor != null) w.add(isDentist ? Workspace.dentist : Workspace.doctor);
     if (orgsWithRoles(['RECEPTIONIST', 'NURSE']).isNotEmpty) w.add(Workspace.frontDesk);
     if (orgsWithRoles(['PHARMACIST']).isNotEmpty) w.add(Workspace.pharmacy);
     if (orgsWithRoles(['LAB_MANAGER', 'LAB_TECH', 'RADIOLOGIST']).isNotEmpty) w.add(Workspace.lab);
@@ -90,7 +92,7 @@ class Session extends ChangeNotifier {
     final ws = workspaces;
     if (current == null || !ws.contains(current)) {
       // Professionals land in their work area; everyone else in "My health".
-      const priority = [Workspace.doctor, Workspace.pharmacy, Workspace.frontDesk, Workspace.lab, Workspace.finance, Workspace.platformAdmin, Workspace.orgAdmin, Workspace.patient];
+      const priority = [Workspace.doctor, Workspace.dentist, Workspace.pharmacy, Workspace.frontDesk, Workspace.lab, Workspace.finance, Workspace.platformAdmin, Workspace.orgAdmin, Workspace.patient];
       current = priority.firstWhere(ws.contains);
     }
     _connectSocket();

@@ -7,13 +7,15 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../common/scan_input.dart';
+import '../dental/dental_chart.dart';
 import 'medical_card.dart';
 import 'patient_chart.dart';
 
 /// The doctor's live clinic board: who is booked, who is in the waiting room,
 /// who is in the examination room, pending requests, today's money and agenda.
 class ClinicCockpit extends StatefulWidget {
-  const ClinicCockpit({super.key});
+  const ClinicCockpit({super.key, this.dental = false});
+  final bool dental;
   @override
   State<ClinicCockpit> createState() => _ClinicCockpitState();
 }
@@ -55,6 +57,99 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
+  }
+
+  Future<void> _openChart(Map<String, dynamic> v) async {
+    final id = (v['patient'] as Map)['id'] as String;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => widget.dental ? DentalChartScreen(patientId: id, appointment: v) : PatientChartScreen(patientId: id, appointment: v)));
+    await _load();
+  }
+
+  /// Seat a waiting patient in a dental chair and start the session.
+  Future<void> _seat(Map<String, dynamic> v, {int? chair}) async {
+    final chairs = (data?['chairs'] as int?) ?? 1;
+    final busy = ((data?['visits'] as List?) ?? const []).cast<Map<String, dynamic>>().where((x) => x['status'] == 'IN_EXAM').map((x) => x['chair']).toSet();
+    var c = chair;
+    if (c == null) {
+      final free = [for (var i = 1; i <= chairs; i++) if (!busy.contains(i)) i];
+      if (free.length == 1) {
+        c = free.first;
+      } else {
+        c = await showDialog<int>(
+          context: context,
+          builder: (d) => SimpleDialog(
+            title: Text(tr(context, 'اختر الكرسي', 'Choose a chair')),
+            children: [
+              for (var i = 1; i <= chairs; i++)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(d, i),
+                  child: Text('${tr(context, 'كرسي', 'Chair')} $i${busy.contains(i) ? ' — ${tr(context, 'مشغول', 'busy')}' : ''}'),
+                ),
+            ],
+          ),
+        );
+      }
+    }
+    if (c == null || !mounted) return;
+    final seated = await guard(context, () => session.api.post('/appointments/${v['id']}/chair', {'chair': c}));
+    if (seated == null || !mounted) return;
+    await _act('/appointments/${v['id']}/start-exam', null, tr(context, 'دخل المراجع إلى كرسي $c', 'Seated in chair $c'));
+  }
+
+  Widget _chairs(List<Map<String, dynamic>> visits) {
+    final chairs = (data?['chairs'] as int?) ?? 1;
+    final waiting = visits.where((v) => v['status'] == 'CHECKED_IN').toList();
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth > 640 ? (c.maxWidth - 10) / 2 : c.maxWidth;
+      return Wrap(spacing: 10, runSpacing: 10, children: [
+        for (var i = 1; i <= chairs; i++)
+          Builder(builder: (context) {
+            final inChair = visits.where((v) => v['status'] == 'IN_EXAM' && v['chair'] == i).firstOrNull;
+            final busy = inChair != null;
+            final color = busy ? EnkColors.teal : EnkColors.success;
+            final p = inChair?['patient'] as Map?;
+            return SizedBox(
+              width: w,
+              child: Card(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: color.withValues(alpha: 0.45), width: 1.5)),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      Icon(Icons.event_seat_rounded, color: color),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text('${tr(context, 'كرسي الأسنان', 'Dental chair')} $i', style: const TextStyle(fontWeight: FontWeight.w800))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+                        child: Text(busy ? tr(context, 'مشغول', 'Busy') : tr(context, 'متاح', 'Free'), style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12)),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    if (busy) ...[
+                      Text('${p!['firstNameAr']} ${p['lastNameAr']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                      if (inChair['reason'] != null) Text('${inChair['reason']}', style: const TextStyle(fontSize: 12.5)),
+                      if (inChair['examStartedAt'] != null) Text(tr(context, 'منذ ${DateTime.now().toUtc().difference(DateTime.parse(inChair['examStartedAt'] as String)).inMinutes} دقيقة', 'For ${DateTime.now().toUtc().difference(DateTime.parse(inChair['examStartedAt'] as String)).inMinutes} min'), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Expanded(child: FilledButton.icon(icon: const Icon(Icons.grid_view_rounded, size: 18), label: Text(tr(context, 'متابعة الجلسة والمخطط', 'Session & chart')), onPressed: () => _openChart(inChair))),
+                        const SizedBox(width: 6),
+                        IconButton.filledTonal(tooltip: tr(context, 'إنهاء الجلسة', 'Finish'), icon: const Icon(Icons.task_alt_rounded), onPressed: () => _act('/appointments/${inChair['id']}/complete', null, tr(context, 'انتهت الجلسة', 'Finished'))),
+                      ]),
+                    ] else if (waiting.isNotEmpty) ...[
+                      Text(tr(context, 'التالي: ${(waiting.first['patient'] as Map)['firstNameAr']} ${(waiting.first['patient'] as Map)['lastNameAr']}', 'Next: ${(waiting.first['patient'] as Map)['firstNameAr']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      if (waiting.first['reason'] != null) Text('${waiting.first['reason']}', style: const TextStyle(fontSize: 12.5)),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(icon: const Icon(Icons.login_rounded, size: 18), label: Text(tr(context, 'إدخال المريض للكرسي $i', 'Seat in chair $i')), onPressed: () => _seat(waiting.first, chair: i)),
+                    ] else
+                      Text(tr(context, 'لا أحد في صالة الانتظار', 'Nobody waiting'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                  ]),
+                ),
+              ),
+            );
+          }),
+      ]);
+    });
   }
 
   Future<void> _act(String path, [Object? body, String? ok]) async {
@@ -154,10 +249,12 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
         return Wrap(spacing: 10, runSpacing: 10, children: [
           tile(Icons.groups_rounded, EnkColors.lapis, tr(context, 'مراجعو اليوم', 'Patients'), '${st['total']}', tr(context, '${st['booked']} محجوز', '${st['booked']} booked')),
           tile(Icons.weekend_rounded, EnkColors.warning, tr(context, 'في صالة الانتظار', 'Waiting room'), '${st['waiting']}', st['avgWaitMinutes'] == null ? null : tr(context, 'متوسط الانتظار ${st['avgWaitMinutes']} د', 'Avg wait ${st['avgWaitMinutes']} min')),
-          tile(Icons.meeting_room_rounded, EnkColors.teal, tr(context, 'داخل غرفة الفحص', 'In exam room'), '${st['inExam']}'),
-          tile(Icons.task_alt_rounded, EnkColors.success, tr(context, 'تم الكشف', 'Seen'), '${st['completed']}', st['noShow'] > 0 ? tr(context, '${st['noShow']} لم يحضر', '${st['noShow']} no-show') : null),
+          tile(Icons.meeting_room_rounded, EnkColors.teal, widget.dental ? tr(context, 'على الكرسي', 'In the chair') : tr(context, 'داخل غرفة الفحص', 'In exam room'), '${st['inExam']}'),
+          tile(Icons.task_alt_rounded, EnkColors.success, widget.dental ? tr(context, 'أنهوا الجلسة', 'Done') : tr(context, 'تم الكشف', 'Seen'), '${st['completed']}', st['noShow'] > 0 ? tr(context, '${st['noShow']} لم يحضر', '${st['noShow']} no-show') : null),
           tile(Icons.payments_rounded, EnkColors.gold, tr(context, 'إيراد اليوم', 'Today’s income'), fmtIqd(st['revenuePaidIqd']), st['revenueUnpaidIqd'] > 0 ? tr(context, 'غير محصّل ${fmtIqd(st['revenueUnpaidIqd'])}', 'Unpaid ${fmtIqd(st['revenueUnpaidIqd'])}') : null),
-          tile(Icons.biotech_rounded, const Color(0xFF0277BD), tr(context, 'نتائج جاهزة', 'Results ready'), '${st['resultsReady']}', tr(context, '${st['investigationsOpen']} فحص قيد الإنجاز', '${st['investigationsOpen']} in progress')),
+          widget.dental
+              ? tile(Icons.healing_rounded, const Color(0xFF8E44D8), tr(context, 'الجلسات العلاجية', 'Treatment sessions'), '${st['treatmentSessions'] ?? 0}', tr(context, 'أقساط اليوم ${fmtIqd(st['treatmentPaymentsIqd'] ?? 0)}', 'Instalments ${fmtIqd(st['treatmentPaymentsIqd'] ?? 0)}'))
+              : tile(Icons.biotech_rounded, const Color(0xFF0277BD), tr(context, 'نتائج جاهزة', 'Results ready'), '${st['resultsReady']}', tr(context, '${st['investigationsOpen']} فحص قيد الإنجاز', '${st['investigationsOpen']} in progress')),
         ]);
       }),
 
@@ -179,6 +276,8 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
               ),
           ]),
         ),
+
+      if (widget.dental) Section(title: tr(context, 'كراسي الأسنان', 'Dental chairs'), child: _chairs(visits)),
 
       // Live queue
       Section(
@@ -223,7 +322,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
     final status = v['status'] as String;
     final (String label, IconData icon, String path)? next = switch (status) {
       'BOOKED' => (tr(context, 'وصل', 'Arrived'), Icons.how_to_reg_rounded, '/appointments/${v['id']}/check-in'),
-      'CHECKED_IN' => (tr(context, 'أدخِله للفحص', 'Call in'), Icons.meeting_room_rounded, '/appointments/${v['id']}/start-exam'),
+      'CHECKED_IN' => widget.dental ? (tr(context, 'إلى الكرسي', 'To chair'), Icons.event_seat_rounded, 'seat') : (tr(context, 'أدخِله للفحص', 'Call in'), Icons.meeting_room_rounded, '/appointments/${v['id']}/start-exam'),
       'IN_EXAM' => (tr(context, 'إنهاء الكشف', 'Finish'), Icons.task_alt_rounded, '/appointments/${v['id']}/complete'),
       _ => null,
     };
@@ -234,6 +333,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
       subtitle: [
         fmtTime(v['startsAt']),
         if (v['queueNumber'] != null) tr(context, 'دور ${v['queueNumber']}', 'No. ${v['queueNumber']}'),
+        if (v['chair'] != null && v['status'] == 'IN_EXAM') tr(context, 'كرسي ${v['chair']}', 'Chair ${v['chair']}'),
         v['visitType'] == 'FOLLOW_UP' ? tr(context, 'مراجعة', 'Follow-up') : tr(context, 'كشف جديد', 'New visit'),
         if (fee != null) '${fmtIqd(fee)} ${v['paid'] == true ? '✓' : ''}',
         if (v['reason'] != null) '${v['reason']}',
@@ -244,13 +344,13 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
             style: FilledButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.symmetric(horizontal: 12)),
             icon: Icon(next.$2, size: 18),
             label: Text(next.$1),
-            onPressed: () => _act(next.$3),
+            onPressed: () => next.$3 == 'seat' ? _seat(v) : _act(next.$3),
           )
         else
           StatusChip(status),
         PopupMenuButton<String>(
           itemBuilder: (_) => [
-            PopupMenuItem(value: 'chart', child: Text(tr(context, 'فتح الملف الطبي', 'Open chart'))),
+            PopupMenuItem(value: 'chart', child: Text(widget.dental ? tr(context, 'مخطط الأسنان', 'Dental chart') : tr(context, 'فتح الملف الطبي', 'Open chart'))),
             PopupMenuItem(value: 'card', child: Text(tr(context, 'البطاقة والباركود', 'Card & barcode'))),
             PopupMenuItem(value: 'pay', child: Text(tr(context, 'الكشفية والدفع', 'Fee & payment'))),
             if (['BOOKED', 'CHECKED_IN'].contains(status)) PopupMenuItem(value: 'noshow', child: Text(tr(context, 'لم يحضر', 'No-show'))),
@@ -261,8 +361,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
             final p = v['patient'] as Map<String, dynamic>;
             switch (x) {
               case 'chart':
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => PatientChartScreen(patientId: p['id'] as String, appointment: v)));
-                await _load();
+                await _openChart(v);
               case 'card':
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => MedicalCardScreen(patient: p)));
               case 'pay':
@@ -277,10 +376,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
           },
         ),
       ]),
-      onTap: () async {
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => PatientChartScreen(patientId: (v['patient'] as Map)['id'] as String, appointment: v)));
-        await _load();
-      },
+      onTap: () => _openChart(v),
     );
   }
 
@@ -316,7 +412,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
   Future<void> _newPatient() async {
     final orgs = session.orgsWithRoles(['DOCTOR', 'DENTIST']);
     if (orgs.isEmpty) return toast(context, tr(context, 'أنشئ عيادتك أولًا من «منشأتي»', 'Create your clinic first'), error: true);
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => NewPatientFileScreen(orgId: orgs.first['id'] as String)));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => NewPatientFileScreen(orgId: orgs.first['id'] as String, dental: widget.dental)));
     await _load();
   }
 
@@ -324,7 +420,10 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
     final code = await scanOrPasteCode(context, title: tr(context, 'رمز مشاركة المريض', 'Patient share code'));
     if (code == null || !mounted) return;
     final r = await guard(context, () => session.api.post('/patients/share/redeem', {'token': code}));
-    if (r != null && mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => PatientChartScreen(patientId: (r as Map)['patientId'] as String)));
+    if (r != null && mounted) {
+      final id = (r as Map)['patientId'] as String;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => widget.dental ? DentalChartScreen(patientId: id) : PatientChartScreen(patientId: id)));
+    }
   }
 }
 

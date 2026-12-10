@@ -278,6 +278,31 @@ describe('clinic cockpit', () => {
     expect(list[0].diagnosis).toBe('Acute tonsillitis');
   });
 
+  it('dentistry: odontogram, treatment plan with instalments, exam and chair', async () => {
+    const p = (await docA.post('/patients', { orgId: clinicX, firstNameAr: 'سجى', lastNameAr: 'محمد', sex: 'FEMALE', ageYears: 22 }).expect(201)).body;
+    await docA.post(`/patients/${p.id}/dental/teeth`, { orgId: clinicX, tooth: 19, condition: 'CARIES' }).expect(400);
+    const r = (await docA
+      .post(`/patients/${p.id}/dental/teeth`, { orgId: clinicX, tooth: 16, condition: 'CARIES', surfaces: 'MO', diagnosis: 'Irreversible pulpitis', details: { canals: 3 }, plan: { procedure: 'RCT', feeIqd: 150000, sessionsPlanned: 3 } })
+      .expect(201)).body;
+    expect(r.treatment.status).toBe('PLANNED');
+    await docA.post(`/dental/treatments/${r.treatment.id}/payments`, { amountIqd: 50000 }).expect(201);
+    await docA.post(`/dental/treatments/${r.treatment.id}/payments`, { amountIqd: 200000 }).expect(422); // over the balance
+    const progressed = (await docA.patch(`/dental/treatments/${r.treatment.id}`, { sessionsDone: 1 }).expect(200)).body;
+    expect(progressed.status).toBe('IN_PROGRESS');
+    expect(progressed.balanceIqd).toBe(100000);
+    await docA.patch(`/dental/treatments/${r.treatment.id}`, { status: 'DONE' }).expect(200);
+    const chart = (await docA.get(`/patients/${p.id}/dental`).expect(200)).body;
+    expect(chart.teeth.find((t: { tooth: number }) => t.tooth === 16).condition).toBe('ROOT_CANAL');
+    const extraction = (await docA.post(`/patients/${p.id}/dental/teeth`, { orgId: clinicX, tooth: 48, condition: 'IMPACTED', plan: { procedure: 'SURGICAL_EXTRACTION', status: 'DONE', feeIqd: 75000 } }).expect(201)).body;
+    expect(extraction.record.condition).toBe('MISSING');
+    await docA.post(`/patients/${p.id}/dental/exams`, { orgId: clinicX, data: { bop: 'localized', angleClass: 'I' } }).expect(201);
+    const mine = (await docA.get('/dental/treatments?scope=balance').expect(200)).body;
+    expect(mine.totals.outstandingIqd).toBeGreaterThanOrEqual(100000 + 75000);
+    await pat2.get(`/patients/${p.id}/dental`).expect(404);
+    const fin = (await docA.get(`/clinic/${clinicX}/finance`).expect(200)).body;
+    expect(fin.treatmentRevenueIqd).toBeGreaterThanOrEqual(50000);
+  });
+
   it('closures remove the day from booking', async () => {
     const c = (await docA.post('/doctors/me/closures', { fromDate: tomorrow.dateStr, toDate: tomorrow.dateStr, reason: 'مؤتمر' }).expect(201)).body;
     const slots = (await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`)).body.slots;

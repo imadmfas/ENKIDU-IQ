@@ -18,6 +18,7 @@ export const DEMO_PHONES = {
   patient: '+9647700000005',
   receptionist: '+9647700000006',
   labTech: '+9647700000007',
+  dentist: '+9647700000008',
 };
 
 export async function seedDemo(prisma: PrismaClient) {
@@ -107,6 +108,7 @@ export async function seedDemo(prisma: PrismaClient) {
     });
     await prisma.allergy.create({ data: { patientId: p.id, substance: 'Penicillin', severity: 'SEVERE', source: 'PATIENT_REPORTED', recordedById: patientUser.id } });
   }
+  await seedDentalDemo(prisma, { approverId: p2.id, receptionistId: receptionist.id });
   await seedDemoActivity(prisma, { doctorId: doctor.id, clinicId: clinic.id, pharmacyId: pharmacy.id, patientUserId: patientUser.id, partnerIds: [p1.id, p2.id] });
   console.log('Staging demo network ready (synthetic data).');
 }
@@ -340,5 +342,143 @@ async function seedDemoActivity(prisma: PrismaClient, ids: { doctorId: string; c
       const v = ((await prisma.revenuePolicy.aggregate({ _max: { version: true } }))._max.version ?? 0) + 1;
       await prisma.revenuePolicy.create({ data: { version: v, firstPartyBps: 7000, secondPartyBps: 3000, investmentPrincipalIqd: 1_500_000n, recoveryBps: 0, effectiveFrom: period, note: 'تجريبي: نسخة العقد لتجربة التسوية' } });
     }
+  }
+}
+
+/** A synthetic dental practice: dentist, two chairs, charted teeth, treatment plans with instalments. */
+async function seedDentalDemo(prisma: PrismaClient, ids: { approverId: string; receptionistId: string }) {
+  const dentist = await prisma.user.upsert({ where: { phone: DEMO_PHONES.dentist }, update: {}, create: { phone: DEMO_PHONES.dentist, fullNameAr: 'د. مريم الجبوري (تجريبي)', fullNameEn: 'Dr. Maryam Al-Jubouri' } });
+  await prisma.doctorProfile.upsert({
+    where: { userId: dentist.id },
+    update: {},
+    create: {
+      userId: dentist.id,
+      kind: 'DENTIST',
+      specialty: 'طب الأسنان',
+      subspecialty: 'علاج الجذور وتجميل الأسنان',
+      licenseNumber: 'DEMO-DENT-01',
+      governorate: 'بغداد',
+      consultationFeeIqd: 15000,
+      yearsExperience: 9,
+      chairs: 2,
+      bio: 'حساب تجريبي لأغراض العرض فقط.',
+      verificationStatus: 'VERIFIED',
+      verifiedById: ids.approverId,
+      verifiedAt: new Date(),
+      credentialFileIds: [],
+    },
+  });
+  const nameAr = 'مركز ابتسامة الرافدين لطب الأسنان (تجريبي)';
+  const clinic =
+    (await prisma.organization.findFirst({ where: { nameAr, type: 'CLINIC' } })) ??
+    (await prisma.organization.create({ data: { type: 'CLINIC', nameAr, governorate: 'بغداد', city: 'الحارثية', status: 'VERIFIED', verifiedAt: new Date(), createdById: dentist.id } }));
+  for (const role of ['ORG_OWNER', 'DENTIST'] as const) {
+    await prisma.membership.upsert({ where: { orgId_userId_role: { orgId: clinic.id, userId: dentist.id, role } }, update: { active: true }, create: { orgId: clinic.id, userId: dentist.id, role } });
+  }
+  await prisma.membership.upsert({ where: { orgId_userId_role: { orgId: clinic.id, userId: ids.receptionistId, role: 'RECEPTIONIST' } }, update: { active: true }, create: { orgId: clinic.id, userId: ids.receptionistId, role: 'RECEPTIONIST' } });
+  if (!(await prisma.doctorAvailability.count({ where: { doctorUserId: dentist.id } }))) {
+    await prisma.doctorAvailability.createMany({ data: [0, 1, 2, 3, 4, 6].map((weekday) => ({ doctorUserId: dentist.id, orgId: clinic.id, weekday, startMinute: 15 * 60, endMinute: 21 * 60, slotMinutes: 30 })) });
+  }
+  if (!(await prisma.subscription.findFirst({ where: { subscriberUserId: dentist.id } }))) {
+    const endsAt = new Date();
+    endsAt.setUTCMonth(endsAt.getUTCMonth() + 3);
+    await prisma.subscription.create({ data: { subscriberUserId: dentist.id, planCode: 'DOCTOR_TRIAL_3M', status: 'TRIAL', startsAt: new Date(), endsAt } });
+  }
+
+  const people = [
+    { enkiduId: 'ENK-IQ-DENT-0021', firstNameAr: 'مريم', lastNameAr: 'عبد الله', sex: 'FEMALE' as const, birthDate: '1998-04-11' },
+    { enkiduId: 'ENK-IQ-DENT-0022', firstNameAr: 'كرار', lastNameAr: 'حيدر', sex: 'MALE' as const, birthDate: '1991-09-03' },
+    { enkiduId: 'ENK-IQ-DENT-0023', firstNameAr: 'سجى', lastNameAr: 'محمد', sex: 'FEMALE' as const, birthDate: '2004-02-17' },
+    { enkiduId: 'ENK-IQ-DENT-0024', firstNameAr: 'حسين', lastNameAr: 'فاضل', sex: 'MALE' as const, birthDate: '1982-12-25' },
+  ];
+  const patients = [];
+  for (const e of people) {
+    const p =
+      (await prisma.patient.findUnique({ where: { enkiduId: e.enkiduId } })) ??
+      (await prisma.patient.create({ data: { ...e, birthDate: new Date(e.birthDate), governorate: 'بغداد', createdById: dentist.id } }));
+    patients.push(p);
+    const g = await prisma.careGrant.findFirst({ where: { patientId: p.id, granteeUserId: dentist.id, revokedAt: null, expiresAt: { gt: new Date() } } });
+    if (!g) await prisma.careGrant.create({ data: { patientId: p.id, granteeUserId: dentist.id, orgId: clinic.id, source: 'REGISTRATION', expiresAt: new Date(Date.now() + 90 * 86400_000) } });
+  }
+  const [maryam, karrar, saja, hussein] = patients;
+
+  // Odontogram and treatment plans (once).
+  if (!(await prisma.dentalTreatment.count({ where: { dentistUserId: dentist.id } }))) {
+    const tooth = (patientId: string, n: number, condition: 'CARIES' | 'FILLED' | 'ROOT_CANAL' | 'CROWN' | 'MISSING' | 'IMPACTED' | 'NEEDS_EXTRACTION', extra: { surfaces?: string; diagnosis?: string; note?: string; details?: object } = {}) =>
+      prisma.dentalToothRecord.create({ data: { patientId, orgId: clinic.id, tooth: n, condition, recordedById: dentist.id, ...extra } });
+    await tooth(maryam.id, 16, 'ROOT_CANAL', { diagnosis: 'Irreversible pulpitis', details: { canals: 3, workingLengthMm: 20.5, pocketDepthMm: 3 } });
+    await tooth(maryam.id, 26, 'CARIES', { surfaces: 'MO', diagnosis: 'Deep caries (D1/D2)' });
+    await tooth(maryam.id, 36, 'CROWN', { diagnosis: 'Fractured cusp' });
+    await tooth(maryam.id, 48, 'IMPACTED', { diagnosis: 'Impacted third molar', note: 'ضرس عقل سفلي مطمور جزئيًّا' });
+    await tooth(karrar.id, 46, 'MISSING', { note: 'قُلع سابقًا' });
+    await tooth(saja.id, 24, 'CARIES', { surfaces: 'D', diagnosis: 'Interproximal caries' });
+    await tooth(hussein.id, 38, 'NEEDS_EXTRACTION', { diagnosis: 'Non-restorable tooth' });
+    const plan = async (patientId: string, data: { tooth?: number; procedure: string; diagnosis?: string; feeIqd: number; sessionsPlanned: number; sessionsDone: number; status: 'PLANNED' | 'IN_PROGRESS' | 'DONE'; paid: number[] }) => {
+      const t = await prisma.dentalTreatment.create({
+        data: { patientId, orgId: clinic.id, dentistUserId: dentist.id, tooth: data.tooth, procedure: data.procedure, diagnosis: data.diagnosis, feeIqd: data.feeIqd, sessionsPlanned: data.sessionsPlanned, sessionsDone: data.sessionsDone, status: data.status, completedAt: data.status === 'DONE' ? new Date() : null },
+      });
+      for (const amountIqd of data.paid) await prisma.dentalPayment.create({ data: { treatmentId: t.id, orgId: clinic.id, amountIqd, receivedById: dentist.id } });
+    };
+    await plan(maryam.id, { tooth: 16, procedure: 'RCT', diagnosis: 'Irreversible pulpitis', feeIqd: 150000, sessionsPlanned: 3, sessionsDone: 1, status: 'IN_PROGRESS', paid: [50000] });
+    await plan(maryam.id, { tooth: 26, procedure: 'FILLING', diagnosis: 'Deep caries', feeIqd: 50000, sessionsPlanned: 1, sessionsDone: 0, status: 'PLANNED', paid: [] });
+    await plan(maryam.id, { tooth: 36, procedure: 'CROWN', diagnosis: 'Fractured cusp — zirconia', feeIqd: 200000, sessionsPlanned: 2, sessionsDone: 0, status: 'PLANNED', paid: [] });
+    await plan(maryam.id, { tooth: 48, procedure: 'SURGICAL_EXTRACTION', diagnosis: 'Impacted third molar', feeIqd: 75000, sessionsPlanned: 1, sessionsDone: 0, status: 'PLANNED', paid: [] });
+    await plan(karrar.id, { tooth: 46, procedure: 'IMPLANT', diagnosis: 'Missing tooth', feeIqd: 900000, sessionsPlanned: 4, sessionsDone: 1, status: 'IN_PROGRESS', paid: [300000, 150000] });
+    await plan(saja.id, { procedure: 'SCALING', diagnosis: 'Gingivitis', feeIqd: 40000, sessionsPlanned: 1, sessionsDone: 1, status: 'DONE', paid: [40000] });
+    await plan(hussein.id, { tooth: 38, procedure: 'EXTRACTION', diagnosis: 'Non-restorable tooth', feeIqd: 35000, sessionsPlanned: 1, sessionsDone: 0, status: 'PLANNED', paid: [] });
+  }
+
+  // Today's chairs and queue.
+  const today = toBaghdad(new Date());
+  const range = { from: fromBaghdad(today.dateStr, 0), to: fromBaghdad(today.dateStr, 24 * 60) };
+  if (!(await prisma.appointment.count({ where: { doctorUserId: dentist.id, startsAt: { gte: range.from, lt: range.to } } }))) {
+    const now = Date.now();
+    const flow: { minute: number; p: (typeof patients)[number]; status: 'COMPLETED' | 'IN_EXAM' | 'CHECKED_IN' | 'BOOKED'; reason: string; chair: number | null }[] = [
+      { minute: 15 * 60, p: saja, status: 'COMPLETED', reason: 'تنظيف وتلميع', chair: 2 },
+      { minute: 15 * 60 + 30, p: maryam, status: 'IN_EXAM', reason: 'علاج عصب #16 — الجلسة الثانية', chair: 1 },
+      { minute: 16 * 60, p: karrar, status: 'CHECKED_IN', reason: 'متابعة زراعة #46', chair: null },
+      { minute: 16 * 60 + 30, p: hussein, status: 'CHECKED_IN', reason: 'قلع #38', chair: null },
+      { minute: 17 * 60, p: maryam, status: 'BOOKED', reason: 'استشارة تقويم', chair: null },
+    ];
+    let q = 0;
+    for (const [i, f] of flow.entries()) {
+      const startsAt = fromBaghdad(today.dateStr, f.minute);
+      const arrived = f.status !== 'BOOKED';
+      if (arrived) q++;
+      await prisma.appointment
+        .create({
+          data: {
+            patientId: f.p.id,
+            doctorUserId: dentist.id,
+            orgId: clinic.id,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 30 * 60_000),
+            reason: f.reason,
+            status: f.status,
+            visitType: i === 0 ? 'NEW' : 'FOLLOW_UP',
+            feeIqd: i === 0 ? 15000 : 0,
+            paid: i === 0,
+            chair: f.chair,
+            queueNumber: arrived ? q : null,
+            arrivedAt: arrived ? new Date(now - (50 - i * 10) * 60_000) : null,
+            examStartedAt: f.status === 'COMPLETED' || f.status === 'IN_EXAM' ? new Date(now - (35 - i * 10) * 60_000) : null,
+            completedAt: f.status === 'COMPLETED' ? new Date(now - 15 * 60_000) : null,
+            createdById: dentist.id,
+          },
+        })
+        .catch(() => undefined);
+    }
+  }
+  const period = today.period;
+  if (!(await prisma.clinicExpense.count({ where: { orgId: clinic.id, period } }))) {
+    await prisma.clinicExpense.createMany({
+      data: [
+        { orgId: clinic.id, period, category: 'RENT', amountIqd: 900000, note: 'إيجار المركز', createdById: dentist.id },
+        { orgId: clinic.id, period, category: 'SALARIES', amountIqd: 700000, note: 'مساعدة طبيب وسكرتيرة', createdById: dentist.id },
+        { orgId: clinic.id, period, category: 'DENTAL_LAB', amountIqd: 250000, note: 'تيجان زيركون من مختبر التعويضات', createdById: dentist.id },
+        { orgId: clinic.id, period, category: 'SUPPLIES', amountIqd: 180000, note: 'مواد حشوات وتخدير', createdById: dentist.id },
+        { orgId: clinic.id, period, category: 'ELECTRICITY', amountIqd: 150000, note: 'كهرباء ومولدة', createdById: dentist.id },
+      ],
+    });
   }
 }

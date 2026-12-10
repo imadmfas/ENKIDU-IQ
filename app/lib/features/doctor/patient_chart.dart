@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../dental/dental_data.dart';
 import 'clinic_modules.dart';
 import 'medical_card.dart';
 
@@ -342,10 +343,11 @@ class _EncounterEditorState extends State<EncounterEditor> {
 /// E-prescription (راجيتة) composer: complaint and diagnosis printed in English,
 /// quick medicine entry, allergy screening with explicit override, save-and-print in one step.
 class PrescriptionComposer extends StatefulWidget {
-  const PrescriptionComposer({super.key, required this.patientId, required this.orgId, this.newPatient = false});
+  const PrescriptionComposer({super.key, required this.patientId, required this.orgId, this.newPatient = false, this.dental = false});
   final String patientId;
   final String orgId;
   final bool newPatient;
+  final bool dental;
   @override
   State<PrescriptionComposer> createState() => _PrescriptionComposerState();
 }
@@ -448,13 +450,13 @@ class _PrescriptionComposerState extends State<PrescriptionComposer> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             en(complaint, 'C/O — Chief complaint', 'e.g. Fever and cough for 3 days'),
             const SizedBox(height: 6),
-            _chipRow([for (final c in _commonComplaints) ActionChip(label: Text(c), onPressed: () => _append(complaint, c))]),
+            _chipRow([for (final c in (widget.dental ? dentalComplaints : _commonComplaints)) ActionChip(label: Text(c), onPressed: () => _append(complaint, c))]),
             const SizedBox(height: 14),
             en(diagnosis, 'Dx — Diagnosis', 'e.g. Acute tonsillitis'),
             const SizedBox(height: 6),
             _chipRow([
               for (final c in conditions) ActionChip(avatar: const Icon(Icons.history, size: 16), label: Text('${c['name']}'), onPressed: () => _append(diagnosis, '${c['name']}')),
-              for (final d in _commonDiagnoses) ActionChip(label: Text(d), onPressed: () => _append(diagnosis, d)),
+              for (final d in (widget.dental ? dentalDiagnoses : _commonDiagnoses)) ActionChip(label: Text(d), onPressed: () => _append(diagnosis, d)),
             ]),
           ]),
         ),
@@ -462,6 +464,29 @@ class _PrescriptionComposerState extends State<PrescriptionComposer> {
           title: 'Rx',
           trailing: TextButton.icon(onPressed: _addItem, icon: const Icon(Icons.add), label: Text(tr(context, 'دواء', 'Medicine'))),
           child: Column(children: [
+            if (widget.dental) ...[
+              Align(alignment: AlignmentDirectional.centerStart, child: Text(tr(context, 'أدوية الأسنان الشائعة — لمسة واحدة للإضافة', 'Common dental medicines — one tap'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5))),
+              const SizedBox(height: 6),
+              _chipRow([
+                for (final m in dentalQuickMeds)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 16),
+                    label: Text('${m.$1}${m.$2 == '-' ? '' : ' ${m.$2}'}'),
+                    onPressed: () => setState(() => items.add({
+                          'medicationName': m.$3 == 'Mouthwash' || m.$3 == 'Gel' ? m.$1 : '${m.$3} ${m.$1}',
+                          'genericName': m.$1,
+                          'strength': m.$2,
+                          'dosageForm': m.$3,
+                          'route': m.$3 == 'Mouthwash' || m.$3 == 'Gel' ? 'topical' : 'oral',
+                          'frequency': m.$4,
+                          'durationDays': m.$5,
+                          'quantity': 1,
+                          'instructions': ?m.$6,
+                        })),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+            ],
             if (items.isEmpty) Text(tr(context, 'أضف الأدوية؛ يُفحص كل دواء مقابل حساسية المريض المسجّلة.', 'Add medicines; each is screened against recorded allergies.')),
             for (var i = 0; i < items.length; i++)
               ListTile(
@@ -473,7 +498,14 @@ class _PrescriptionComposerState extends State<PrescriptionComposer> {
               ),
           ]),
         ),
-        TextField(controller: notes, maxLines: 2, decoration: InputDecoration(labelText: tr(context, 'ملاحظات للمريض أو الصيدلاني (اختياري)', 'Notes (optional)'))),
+        if (widget.dental) ...[
+          Text(tr(context, 'تعليمات ما بعد الجلسة / القلع', 'Post-op instructions'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final i in postOpInstructions)
+              ActionChip(label: Text(i, style: const TextStyle(fontSize: 12)), onPressed: () => setState(() => notes.text = notes.text.trim().isEmpty ? i : '${notes.text.trim()}\n$i')),
+          ]),
+        ],
+        TextField(controller: notes, maxLines: widget.dental ? 4 : 2, decoration: InputDecoration(labelText: widget.dental ? tr(context, 'تعليمات للمريض', 'Patient instructions') : tr(context, 'ملاحظات للمريض أو الصيدلاني (اختياري)', 'Notes (optional)'))),
         FilledButton.icon(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
           onPressed: busy || items.isEmpty ? null : () => _submit(),

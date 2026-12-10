@@ -10,6 +10,7 @@ export interface MonthInput {
   noShows: number;
   paidVisits: number;
   revenueIqd: number;
+  treatmentRevenueIqd?: number; // dental instalments included in revenueIqd
   unpaidIqd: number;
   expensesIqd: number;
   expensesByCategory: Record<string, number>;
@@ -27,11 +28,12 @@ export interface Insight {
 }
 
 const iqd = (n: number) => `${Math.round(n).toLocaleString('en-US')} د.ع`;
-const CATEGORY_AR: Record<string, string> = { RENT: 'الإيجار', ELECTRICITY: 'الكهرباء والمولدة', SALARIES: 'رواتب الموظفين', SUPPLIES: 'المستلزمات', MAINTENANCE: 'الصيانة', OTHER: 'مصروفات أخرى' };
+const CATEGORY_AR: Record<string, string> = { RENT: 'الإيجار', ELECTRICITY: 'الكهرباء والمولدة', SALARIES: 'رواتب الموظفين', SUPPLIES: 'المستلزمات', DENTAL_LAB: 'مختبر التعويضات السنية', MAINTENANCE: 'الصيانة', OTHER: 'مصروفات أخرى' };
 
 export function clinicInsights(m: MonthInput): Insight[] {
   const out: Insight[] = [];
-  const avgFee = m.paidVisits ? m.revenueIqd / m.paidVisits : 0;
+  const treatment = m.treatmentRevenueIqd ?? 0;
+  const avgFee = m.paidVisits ? (m.revenueIqd - treatment) / m.paidVisits : 0;
 
   // Net result and margin
   if (m.revenueIqd > 0) {
@@ -52,8 +54,11 @@ export function clinicInsights(m: MonthInput): Insight[] {
   }
 
   // Break-even
-  if (avgFee > 0 && m.expensesIqd > 0) {
-    const needed = Math.ceil(m.expensesIqd / avgFee);
+  if (treatment > 0) {
+    out.push({ level: 'info', title: `إيراد خطط العلاج والأقساط: ${iqd(treatment)}`, body: `أي ${Math.round((treatment / Math.max(1, m.revenueIqd)) * 100)}٪ من إيراد الشهر، والباقي من الكشفيات.` });
+  }
+  if (avgFee > 0 && m.expensesIqd > treatment) {
+    const needed = Math.ceil((m.expensesIqd - treatment) / avgFee);
     out.push({
       level: m.paidVisits >= needed ? 'good' : 'info',
       title: `نقطة التعادل: ${needed} كشفية`,

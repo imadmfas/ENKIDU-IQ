@@ -11,6 +11,7 @@ import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthService } from './auth/auth.service';
 import { ClinicController } from './clinic/clinic.controller';
+import { DentalController } from './dental/dental.controller';
 import { ConsoleOtpSender, OtpSender, WhatsAppOtpSender } from './auth/otp-sender';
 import { loadConfig } from './common/config';
 import { CryptoService } from './common/crypto.service';
@@ -48,6 +49,7 @@ import { UsersController } from './users/users.controller';
     PatientsController,
     AppointmentsController,
     ClinicController,
+    DentalController,
     EncountersController,
     PrescriptionsController,
     FilesController,

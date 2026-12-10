@@ -7,13 +7,15 @@ import 'package:printing/printing.dart';
 
 import '../../core/ui.dart';
 import '../patient/booking.dart';
+import '../dental/dental_chart.dart';
 import 'patient_chart.dart';
 
 /// Quick walk-in file: name, sex, age, optional phone. On save the medical number is
 /// issued and the doctor lands straight on the prescription.
 class NewPatientFileScreen extends StatefulWidget {
-  const NewPatientFileScreen({super.key, required this.orgId});
+  const NewPatientFileScreen({super.key, required this.orgId, this.dental = false});
   final String orgId;
+  final bool dental;
   @override
   State<NewPatientFileScreen> createState() => _NewPatientFileScreenState();
 }
@@ -46,14 +48,17 @@ class _NewPatientFileScreenState extends State<NewPatientFileScreen> {
     if (r == null) return;
     final p = (r as Map).cast<String, dynamic>();
     if (p['possibleDuplicate'] == true) toast(context, tr(context, 'قد يكون للمريض ملف سابق بهذا الهاتف؛ يمكن ربطه برمز QR الخاص به.', 'This phone may already have a file.'));
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PrescriptionComposer(patientId: p['id'] as String, orgId: widget.orgId, newPatient: true)));
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => widget.dental ? DentalChartScreen(patientId: p['id'] as String, newPatient: true) : PrescriptionComposer(patientId: p['id'] as String, orgId: widget.orgId, newPatient: true)),
+    );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr(context, 'ملف مريض جديد', 'New patient file'))),
         body: PageBody(maxWidth: 560, children: [
-          Text(tr(context, 'بعد الحفظ يتولّد الرقم الطبي والباركود، وتنتقل مباشرة إلى الراجيتة.', 'Saving issues the medical number and opens the prescription.')),
+          Text(widget.dental ? tr(context, 'بعد الحفظ يتولّد الرقم الطبي والباركود، ويُفتح مخطط الأسنان مباشرة.', 'Saving issues the medical number and opens the dental chart.') : tr(context, 'بعد الحفظ يتولّد الرقم الطبي والباركود، وتنتقل مباشرة إلى الراجيتة.', 'Saving issues the medical number and opens the prescription.')),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -88,7 +93,7 @@ class _NewPatientFileScreenState extends State<NewPatientFileScreen> {
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   onPressed: busy ? null : _save,
                   icon: const Icon(Icons.arrow_forward_rounded),
-                  label: Text(tr(context, 'حفظ والانتقال إلى الراجيتة', 'Save & write prescription')),
+                  label: Text(widget.dental ? tr(context, 'حفظ وفتح مخطط الأسنان', 'Save & open dental chart') : tr(context, 'حفظ والانتقال إلى الراجيتة', 'Save & write prescription')),
                 ),
               ]),
             ),
