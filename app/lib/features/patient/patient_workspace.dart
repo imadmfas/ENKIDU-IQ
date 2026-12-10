@@ -197,7 +197,7 @@ class _IdentityCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
             const SizedBox(height: 2),
-            Text('\u200E$value\u200E', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+            Text(value, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
           ]),
         );
     return Container(
@@ -221,7 +221,7 @@ class _IdentityCard extends StatelessWidget {
         SelectableText(enkiduId, style: const TextStyle(color: Colors.white, fontSize: 16, letterSpacing: 1.6, fontWeight: FontWeight.w500), textDirection: TextDirection.ltr),
         const SizedBox(height: 16),
         Row(children: [
-          stat(tr(context, 'فصيلة الدم', 'Blood type'), bloodType ?? '—'),
+          stat(tr(context, 'فصيلة الدم', 'Blood type'), bloodType == null ? '—' : tr(context, '${bloodType!.replaceAll(RegExp(r'[+-]'), '')} ${bloodType!.endsWith('+') ? 'موجب' : 'سالب'}', bloodType!)),
           stat(tr(context, 'العمر', 'Age'), '$age'),
           stat(tr(context, 'الحساسية', 'Allergies'), '$allergies'),
         ]),
