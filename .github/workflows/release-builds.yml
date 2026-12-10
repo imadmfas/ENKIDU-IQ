@@ -28,7 +28,7 @@ jobs:
       - run: flutter pub get
       # Signed with the debug key for beta testing only. Store releases need the
       # partners' upload keystore (see docs/deployment.md) supplied as repository secrets.
-      - run: flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=${{ inputs.api_base_url }}
+      - run: flutter build apk --release --dart-define=API_BASE_URL=${{ inputs.api_base_url }}
       - uses: actions/upload-artifact@v4
         with:
           name: enkidu-android-beta
