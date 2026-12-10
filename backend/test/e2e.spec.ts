@@ -217,6 +217,80 @@ describe('appointments', () => {
   });
 });
 
+describe('clinic cockpit', () => {
+  it('manual confirmation: patient bookings arrive as requests the doctor accepts or wait-lists', async () => {
+    await docA.put('/doctors/me/settings', { autoAcceptBookings: false, consultationFeeIqd: 30000 }).expect(200);
+    const slots = (await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`)).body.slots;
+    const r = (await pat2.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: slots[5].startsAt, idempotencyKey: key() }).expect(201)).body;
+    expect(r.status).toBe('REQUESTED');
+    expect(r.feeIqd).toBe(30000);
+    // a requested booking still holds the slot
+    const after = (await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`)).body.slots;
+    expect(after.some((x: { startsAt: string }) => x.startsAt === slots[5].startsAt)).toBe(false);
+    await docA.post(`/appointments/${r.id}/waitlist`).expect(201);
+    const board = (await docA.get(`/clinic/board?date=${tomorrow.dateStr}`).expect(200)).body;
+    expect(board.requests.some((x: { id: string; status: string }) => x.id === r.id && x.status === 'WAITLISTED')).toBe(true);
+    const accepted = (await docA.post(`/appointments/${r.id}/accept`).expect(201)).body;
+    expect(accepted.status).toBe('BOOKED');
+    await pat2.post(`/appointments/${r.id}/accept`).expect(404); // patients cannot accept
+    await docA.put('/doctors/me/settings', { autoAcceptBookings: true }).expect(200);
+  });
+
+  it('patient flow: arrival notifies the doctor, then exam room, fee and completion', async () => {
+    const today = toBaghdad(new Date()).dateStr;
+    // book directly for today through the database helper path: use the doctor's own booking for a near slot
+    await docA.put('/doctors/me/availability', { orgId: clinicX, items: [{ weekday: tomorrow.weekday, startMinute: 8 * 60, endMinute: 14 * 60, slotMinutes: 30 }, { weekday: toBaghdad(new Date()).weekday, startMinute: 0, endMinute: 1440, slotMinutes: 30 }] }).expect(200);
+    const slots = (await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${today}`)).body.slots;
+    if (!slots.length) return; // end of the Baghdad day: nothing bookable today
+    const a = (await pat1.post('/appointments', { doctorUserId: docAId, orgId: clinicX, startsAt: slots[0].startsAt, idempotencyKey: key() }).expect(201)).body;
+    const checked = (await pat1.post(`/appointments/${a.id}/check-in`).expect(201)).body;
+    expect(checked.arrivedAt).toBeTruthy();
+    const notes = (await docA.get('/notifications').expect(200)).body.items;
+    expect(notes.some((n: { type: string }) => n.type === 'PATIENT_ARRIVED')).toBe(true);
+    expect((await docA.post(`/appointments/${a.id}/start-exam`).expect(201)).body.status).toBe('IN_EXAM');
+    await docA.post(`/appointments/${a.id}/payment`, { feeIqd: 30000, paid: true }).expect(201);
+    await docA.post(`/appointments/${a.id}/complete`).expect(201);
+    const board = (await docA.get(`/clinic/board?date=${today}`).expect(200)).body;
+    expect(board.stats.completed).toBeGreaterThanOrEqual(1);
+    expect(board.stats.revenuePaidIqd).toBeGreaterThanOrEqual(30000);
+  });
+
+  it('closures remove the day from booking', async () => {
+    const c = (await docA.post('/doctors/me/closures', { fromDate: tomorrow.dateStr, toDate: tomorrow.dateStr, reason: 'مؤتمر' }).expect(201)).body;
+    const slots = (await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`)).body.slots;
+    expect(slots).toHaveLength(0);
+    expect(c.affectedAppointments).toBeGreaterThanOrEqual(1);
+    await docA.delete(`/doctors/me/closures/${c.id}`).expect(204);
+  });
+
+  it('agenda items and investigations: the lab posts a result and the doctor is told', async () => {
+    await docA.post('/doctors/me/agenda', { kind: 'SURGERY', title: 'عملية مرارة', location: 'مستشفى تجريبي', at: new Date(Date.now() + 86400_000).toISOString() }).expect(201);
+    expect((await docA.get('/doctors/me/agenda').expect(200)).body.length).toBeGreaterThanOrEqual(1);
+    const o = (await docA.post(`/patients/${p1}/investigations`, { orgId: clinicX, kind: 'LAB', name: 'CBC', urgent: true }).expect(201)).body;
+    await labTech.patch(`/investigations/${o.id}`, { resultSummary: 'Hb 13.5' }).expect(404); // no grant yet
+    const t = (await pat1.post(`/patients/${p1}/share-tokens`, { grantHours: 2 }).expect(201)).body;
+    await labTech.post('/patients/share/redeem', { token: t.qrPayload, orgId: lab }).expect(201);
+    const done = (await labTech.patch(`/investigations/${o.id}`, { resultSummary: 'Hb 13.5' }).expect(200)).body;
+    expect(done.status).toBe('RESULT_READY');
+    await labTech.patch(`/investigations/${o.id}`, { status: 'REVIEWED' }).expect(403);
+    expect((await docA.get('/notifications').expect(200)).body.items.some((n: { type: string }) => n.type === 'RESULT_READY')).toBe(true);
+    expect((await docA.get('/clinic/investigations?status=ready').expect(200)).body.some((x: { id: string }) => x.id === o.id)).toBe(true);
+    await docA.patch(`/investigations/${o.id}`, { status: 'REVIEWED' }).expect(200);
+  });
+
+  it('clinic accounts: expenses, revenue and the smart analysis', async () => {
+    const period = toBaghdad(new Date()).period;
+    await docA.post(`/clinic/${clinicX}/expenses`, { period, category: 'RENT', amountIqd: 500000 }).expect(201);
+    await docA.post(`/clinic/${clinicX}/expenses`, { period, category: 'SALARIES', amountIqd: 300000 }).expect(201);
+    const f = (await docA.get(`/clinic/${clinicX}/finance?period=${period}`).expect(200)).body;
+    expect(f.expensesIqd).toBe(800000);
+    expect(f.expensesByCategory.RENT).toBe(500000);
+    expect(Array.isArray(f.insights) && f.insights.length).toBeTruthy();
+    await docB.get(`/clinic/${clinicX}/finance`).expect(403); // other clinics' accounts are private
+    await pat1.get(`/clinic/${clinicX}/expenses`).expect(403);
+  });
+});
+
 describe('clinical documentation', () => {
   let encId: string;
   it('drafts, signs and freezes a SOAP note', async () => {

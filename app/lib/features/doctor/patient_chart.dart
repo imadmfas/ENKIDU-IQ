@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'clinic_modules.dart';
+import 'medical_card.dart';
+
 import '../../core/api.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -11,6 +14,32 @@ import '../patient/patient_profile.dart';
 
 /// The clinician's view of one patient. Reachable only through a care grant;
 /// every opening is recorded in the patient's access log.
+class _PatientInvestigations extends StatelessWidget {
+  const _PatientInvestigations({super.key, required this.patientId});
+  final String patientId;
+  @override
+  Widget build(BuildContext context) => FutureBuilder<dynamic>(
+        future: apiOf(context).get('/patients/$patientId/investigations'),
+        builder: (context, snap) {
+          final list = ((snap.data as List?) ?? const []).cast<Map<String, dynamic>>();
+          if (list.isEmpty) return const SizedBox.shrink();
+          return Section(
+            title: tr(context, 'التحاليل والأشعة والسونار', 'Tests & imaging'),
+            child: Column(children: [
+              for (final o in list)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(investigationIcon(o['kind'] as String), color: const Color(0xFF0277BD)),
+                  title: Text('${o['name']}'),
+                  subtitle: Text([fmtDate(context, o['createdAt']), if (o['resultSummary'] != null) '${o['resultSummary']}'].join(' · ')),
+                  trailing: InvestigationStatusPill(o['status'] as String),
+                ),
+            ]),
+          );
+        },
+      );
+}
+
 class PatientChartScreen extends StatefulWidget {
   const PatientChartScreen({super.key, required this.patientId, this.appointment});
   final String patientId;
@@ -80,6 +109,16 @@ class _PatientChartScreenState extends State<PatientChartScreen> {
                     setState(() => k = UniqueKey());
                   },
                 ),
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.biotech_rounded),
+                  label: Text(tr(context, 'طلب فحص', 'Order test')),
+                  onPressed: () => orderInvestigation(context, widget.patientId, orgId, () async => setState(() => k = UniqueKey())),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.qr_code_2_rounded),
+                  label: Text(tr(context, 'البطاقة والباركود', 'Card & barcode')),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MedicalCardScreen(patient: p))),
+                ),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.upload_file),
                   label: Text(tr(context, 'إرفاق نتيجة', 'Attach result')),
@@ -87,7 +126,7 @@ class _PatientChartScreenState extends State<PatientChartScreen> {
                 ),
                 if (p['userId'] != null)
                   OutlinedButton.icon(icon: const Icon(Icons.chat_bubble_outline), label: Text(tr(context, 'مراسلة', 'Message')), onPressed: () => openChatWith(context, p['userId'] as String, '${p['firstNameAr']} ${p['lastNameAr']}')),
-                if (appt != null && ['BOOKED', 'CHECKED_IN'].contains(appt['status']))
+                if (appt != null && ['BOOKED', 'CHECKED_IN', 'IN_EXAM'].contains(appt['status']))
                   OutlinedButton.icon(
                     icon: const Icon(Icons.check_circle_outline),
                     label: Text(tr(context, 'إنهاء الموعد', 'Complete visit')),
@@ -97,6 +136,7 @@ class _PatientChartScreenState extends State<PatientChartScreen> {
                     },
                   ),
               ]),
+            _PatientInvestigations(key: ValueKey(k), patientId: widget.patientId),
             SizedBox(height: 520, child: Card(clipBehavior: Clip.antiAlias, child: TimelineView(key: k, patientId: widget.patientId))),
           ]);
         },

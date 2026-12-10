@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Appointment } from '@prisma/client';
-import { IsDateString, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
 import { AccessService, CLINICIAN_ROLES } from '../access/access.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser, Err } from '../common/http';
@@ -22,12 +22,16 @@ class BookDto {
 class CancelDto {
   @IsOptional() @IsString() @MaxLength(300) reason?: string;
 }
+class PaymentDto {
+  @IsInt() @Min(0) @Max(100_000_000) feeIqd: number;
+  @IsBoolean() paid: boolean;
+}
 class RescheduleDto {
   @IsDateString() startsAt: string;
 }
 
 const FRONT_DESK = ['RECEPTIONIST', 'NURSE', 'ORG_OWNER'] as const;
-const LIVE = ['BOOKED', 'CHECKED_IN'] as const;
+const LIVE = ['REQUESTED', 'WAITLISTED', 'BOOKED', 'CHECKED_IN', 'IN_EXAM'] as const;
 const GRANT_AFTER_VISIT_HOURS = 24 * 30;
 
 @ApiTags('appointments')
@@ -61,6 +65,10 @@ export class AppointmentsController {
     const slot = (await computeSlots(this.prisma, dto.doctorUserId, dto.orgId, date, this.subs)).find((s) => s.startsAt === startsAt.toISOString());
     if (!slot) throw Err.conflict('SLOT_UNAVAILABLE');
 
+    // Clinics on manual confirmation receive patient bookings as requests; staff bookings are confirmed.
+    const profile = await this.prisma.doctorProfile.findUnique({ where: { userId: dto.doctorUserId } });
+    const byStaff = user.id === dto.doctorUserId || (await this.access.hasOrgRole(user.id, dto.orgId, [...FRONT_DESK]));
+    const status = profile?.autoAcceptBookings === false && !byStaff ? 'REQUESTED' : 'BOOKED';
     try {
       const appt = await this.prisma.$transaction(async (tx) => {
         // Serialise bookings per doctor: concurrent inserts racing on an exclusion
@@ -76,6 +84,8 @@ export class AppointmentsController {
             reason: dto.reason,
             idempotencyKey: dto.idempotencyKey,
             createdById: user.id,
+            status,
+            feeIqd: profile?.consultationFeeIqd ?? null,
           },
         });
         await tx.careGrant.create({
@@ -90,7 +100,13 @@ export class AppointmentsController {
         await this.audit.record({ actorUserId: user.id, action: 'APPOINTMENT_BOOK', resourceType: 'appointment', resourceId: a.id, patientId, orgId: dto.orgId }, tx);
         return a;
       });
-      await this.notifications.notify(dto.doctorUserId, 'APPOINTMENT_BOOKED', 'حجز جديد', `موعد جديد في ${slot.localTime}`, { appointmentId: appt.id });
+      await this.notifications.notify(
+        dto.doctorUserId,
+        status === 'REQUESTED' ? 'APPOINTMENT_REQUESTED' : 'APPOINTMENT_BOOKED',
+        status === 'REQUESTED' ? 'طلب حجز بانتظار موافقتك' : 'حجز جديد',
+        `موعد في ${slot.localTime}`,
+        { appointmentId: appt.id },
+      );
       return appt;
     } catch (e) {
       if (isExclusionViolation(e)) throw Err.conflict('SLOT_UNAVAILABLE');
@@ -187,10 +203,63 @@ export class AppointmentsController {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${a.doctorUserId}:${day}`}))`;
       const max = await tx.appointment.aggregate({ _max: { queueNumber: true }, where: { doctorUserId: a.doctorUserId, startsAt: { gte: from, lt: to } } });
-      const updated = await tx.appointment.update({ where: { id }, data: { status: 'CHECKED_IN', queueNumber: (max._max.queueNumber ?? 0) + 1 } });
+      const updated = await tx.appointment.update({ where: { id }, data: { status: 'CHECKED_IN', arrivedAt: new Date(), queueNumber: (max._max.queueNumber ?? 0) + 1 } });
       await this.audit.record({ actorUserId: user.id, action: 'APPOINTMENT_CHECK_IN', resourceType: 'appointment', resourceId: id, patientId: a.patientId, orgId: a.orgId }, tx);
       return updated;
+    }).then(async (updated) => {
+      const p = await this.prisma.patient.findUnique({ where: { id: a.patientId }, select: { firstNameAr: true, lastNameAr: true } });
+      await this.notifications.notify(a.doctorUserId, 'PATIENT_ARRIVED', 'وصل مراجع إلى العيادة', `${p?.firstNameAr ?? ''} ${p?.lastNameAr ?? ''} في صالة الانتظار — دوره ${updated.queueNumber}`, { appointmentId: id });
+      return updated;
     });
+  }
+
+  /** Doctor (or front desk) confirms a requested or wait-listed booking; the slot must still be free. */
+  @Post('appointments/:id/accept')
+  async accept(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const a = await this.requireClinicSide(user, id);
+    if (!['REQUESTED', 'WAITLISTED'].includes(a.status)) throw Err.conflict('APPOINTMENT_NOT_PENDING');
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`appt:${a.doctorUserId}`}))`;
+        return tx.appointment.update({ where: { id }, data: { status: 'BOOKED' } });
+      });
+      await this.audit.record({ actorUserId: user.id, action: 'APPOINTMENT_ACCEPT', resourceType: 'appointment', resourceId: id, patientId: a.patientId, orgId: a.orgId });
+      await this.notifyPatient(a.patientId, 'APPOINTMENT_CONFIRMED', 'تأكيد الحجز', 'أكّدت العيادة موعدك', id);
+      return updated;
+    } catch (e) {
+      if (isExclusionViolation(e)) throw Err.conflict('SLOT_UNAVAILABLE');
+      throw e;
+    }
+  }
+
+  /** Moves a request (or a booking) to the waiting list; it no longer holds the slot. */
+  @Post('appointments/:id/waitlist')
+  async waitlist(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const a = await this.requireClinicSide(user, id);
+    if (!['REQUESTED', 'BOOKED'].includes(a.status)) throw Err.conflict('APPOINTMENT_NOT_PENDING');
+    const updated = await this.prisma.appointment.update({ where: { id }, data: { status: 'WAITLISTED' } });
+    await this.audit.record({ actorUserId: user.id, action: 'APPOINTMENT_WAITLIST', resourceType: 'appointment', resourceId: id, patientId: a.patientId, orgId: a.orgId });
+    await this.notifyPatient(a.patientId, 'APPOINTMENT_WAITLISTED', 'قائمة الانتظار', 'وُضع طلبك في قائمة الانتظار، وستُبلَّغ عند تأكيده', id);
+    return updated;
+  }
+
+  /** The patient walks into the examination room. */
+  @Post('appointments/:id/start-exam')
+  async startExam(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const a = await this.requireClinicSide(user, id);
+    if (!['CHECKED_IN', 'BOOKED'].includes(a.status)) throw Err.conflict('APPOINTMENT_NOT_ACTIVE');
+    const updated = await this.prisma.appointment.update({ where: { id }, data: { status: 'IN_EXAM', examStartedAt: new Date(), arrivedAt: a.arrivedAt ?? new Date() } });
+    await this.audit.record({ actorUserId: user.id, action: 'APPOINTMENT_IN_EXAM', resourceType: 'appointment', resourceId: id, patientId: a.patientId, orgId: a.orgId });
+    return updated;
+  }
+
+  /** Consultation fee for this visit and whether it was paid. */
+  @Post('appointments/:id/payment')
+  async payment(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: PaymentDto) {
+    const a = await this.requireClinicSide(user, id);
+    const updated = await this.prisma.appointment.update({ where: { id }, data: { feeIqd: dto.feeIqd, paid: dto.paid } });
+    await this.audit.record({ actorUserId: user.id, action: 'APPOINTMENT_PAYMENT', resourceType: 'appointment', resourceId: id, orgId: a.orgId, meta: { feeIqd: dto.feeIqd, paid: dto.paid } });
+    return updated;
   }
 
   @Post('appointments/:id/complete')
@@ -211,9 +280,22 @@ export class AppointmentsController {
     const isDoctor = a.doctorUserId === user.id;
     if (!isDoctor && !(await this.access.hasOrgRole(user.id, a.orgId, [...FRONT_DESK]))) throw Err.notFound();
     if (!LIVE.includes(a.status as (typeof LIVE)[number])) throw Err.conflict('APPOINTMENT_NOT_ACTIVE');
-    const updated = await this.prisma.appointment.update({ where: { id }, data: { status } });
+    const updated = await this.prisma.appointment.update({ where: { id }, data: { status, completedAt: status === 'COMPLETED' ? new Date() : undefined } });
     await this.audit.record({ actorUserId: user.id, action: `APPOINTMENT_${status}`, resourceType: 'appointment', resourceId: id, patientId: a.patientId, orgId: a.orgId });
     return updated;
+  }
+
+  private async requireClinicSide(user: AuthUser, id: string) {
+    const a = await this.prisma.appointment.findUnique({ where: { id } });
+    if (!a) throw Err.notFound();
+    if (a.doctorUserId !== user.id && !(await this.access.hasOrgRole(user.id, a.orgId, [...FRONT_DESK]))) throw Err.notFound();
+    return a;
+  }
+
+  private async notifyPatient(patientId: string, type: string, title: string, body: string, appointmentId: string) {
+    const p = await this.prisma.patient.findUnique({ where: { id: patientId }, include: { caregivers: { where: { revokedAt: null } } } });
+    const ids = [p?.userId, ...(p?.caregivers.map((c) => c.caregiverUserId) ?? [])].filter((x): x is string => !!x);
+    await this.notifications.notifyMany(ids, type, title, body, { appointmentId });
   }
 
   /** Patient/caregiver, the doctor, or the organisation's front desk may act on an appointment. */

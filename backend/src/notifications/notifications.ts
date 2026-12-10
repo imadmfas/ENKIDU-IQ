@@ -77,6 +77,7 @@ export class ReminderScheduler {
     try {
       await this.medication(now);
       await this.appointments(now);
+      await this.agenda(now);
     } catch (e) {
       this.logger.error(`Reminder tick failed: ${(e as Error).message}`);
     }
@@ -104,6 +105,19 @@ export class ReminderScheduler {
       if (!claimed.count) continue;
       const targets = [r.patient.userId, ...r.patient.caregivers.map((c) => c.caregiverUserId)].filter(Boolean) as string[];
       await this.notifications.notifyMany(targets, 'MEDICATION_REMINDER', 'تذكير بموعد الدواء', 'حان موعد جرعتك', { reminderId: r.id });
+    }
+  }
+
+  /** The doctor's own agenda (e.g. a surgery at a hospital), reminded ahead of time. */
+  async agenda(now: Date) {
+    const due = await this.prisma.$queryRaw<{ id: string; doctor_user_id: string; title: string; location: string | null }[]>`
+      SELECT id, doctor_user_id, title, location FROM agenda_items
+      WHERE done_at IS NULL AND reminded_at IS NULL AND at > ${now} AND at - (remind_minutes * interval '1 minute') <= ${now}
+      LIMIT 200`;
+    for (const a of due) {
+      const claimed = await this.prisma.agendaItem.updateMany({ where: { id: a.id, remindedAt: null }, data: { remindedAt: now } });
+      if (!claimed.count) continue;
+      await this.notifications.notify(a.doctor_user_id, 'AGENDA_REMINDER', 'تذكير من جدولك', a.location ? `${a.title} — ${a.location}` : a.title, { agendaId: a.id });
     }
   }
 

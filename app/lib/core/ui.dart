@@ -235,7 +235,10 @@ class StatusChip extends StatelessWidget {
 
   static const _labels = <String, List<String>>{
     'BOOKED': ['محجوز', 'Booked'],
-    'CHECKED_IN': ['حاضر', 'Checked in'],
+    'CHECKED_IN': ['في صالة الانتظار', 'In waiting room'],
+    'IN_EXAM': ['داخل الفحص', 'In exam'],
+    'REQUESTED': ['بانتظار الموافقة', 'Awaiting approval'],
+    'WAITLISTED': ['قائمة الانتظار', 'Wait-listed'],
     'COMPLETED': ['مكتمل', 'Completed'],
     'CANCELLED': ['ملغى', 'Cancelled'],
     'NO_SHOW': ['لم يحضر', 'No-show'],
@@ -272,7 +275,11 @@ class StatusChip extends StatelessWidget {
       case 'GRACE':
       case 'PATIENT_REPORTED':
       case 'PENDING_REVIEW':
+      case 'REQUESTED':
+      case 'WAITLISTED':
         return EnkColors.warning;
+      case 'IN_EXAM':
+        return EnkColors.teal;
       case 'BOOKED':
       case 'TRIAL':
         return EnkColors.lapis;

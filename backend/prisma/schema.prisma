@@ -304,6 +304,7 @@ model DoctorProfile {
   languages          String[]           @default(["ar"])
   bio                String?
   governorate        String
+  autoAcceptBookings Boolean            @default(true) @map("auto_accept_bookings")
   verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
   verificationNote   String?            @map("verification_note")
   verifiedById       String?            @map("verified_by_id") @db.Uuid
@@ -332,8 +333,11 @@ model DoctorAvailability {
 // ─────────────────────────── Appointments ───────────────────────────
 
 enum AppointmentStatus {
+  REQUESTED // awaiting the doctor's approval (manual-confirmation clinics)
+  WAITLISTED // on the waiting list, no slot held
   BOOKED
-  CHECKED_IN
+  CHECKED_IN // arrived, in the waiting room
+  IN_EXAM // inside the examination room
   COMPLETED
   CANCELLED
   NO_SHOW
@@ -355,6 +359,12 @@ model Appointment {
   createdById    String            @map("created_by_id") @db.Uuid
   cancelReason   String?           @map("cancel_reason")
   reminderSentAt DateTime?         @map("reminder_sent_at") @db.Timestamptz
+  arrivedAt      DateTime?         @map("arrived_at") @db.Timestamptz
+  examStartedAt  DateTime?         @map("exam_started_at") @db.Timestamptz
+  completedAt    DateTime?         @map("completed_at") @db.Timestamptz
+  visitType      String            @default("NEW") @map("visit_type") // NEW | FOLLOW_UP
+  feeIqd         Int?              @map("fee_iqd")
+  paid           Boolean           @default(false)
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -798,4 +808,90 @@ model AuditEvent {
   @@index([patientId, at])
   @@index([actorUserId, at])
   @@map("audit_events")
+}
+
+// ─────────────────────────── Clinic operations ───────────────────────────
+
+/// Days the clinic is closed (holidays, travel). No slots are offered inside a closure.
+model ClinicClosure {
+  id           String   @id @default(uuid()) @db.Uuid
+  doctorUserId String   @map("doctor_user_id") @db.Uuid
+  fromDate     DateTime @map("from_date") @db.Date
+  toDate       DateTime @map("to_date") @db.Date
+  reason       String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([doctorUserId, fromDate])
+  @@map("clinic_closures")
+}
+
+/// The doctor's own agenda: surgeries at a hospital, meetings, follow-up calls.
+model AgendaItem {
+  id            String    @id @default(uuid()) @db.Uuid
+  doctorUserId  String    @map("doctor_user_id") @db.Uuid
+  kind          String // SURGERY | MEETING | CALL | OTHER
+  title         String
+  location      String?
+  at            DateTime  @db.Timestamptz
+  remindMinutes Int       @default(60) @map("remind_minutes")
+  remindedAt    DateTime? @map("reminded_at") @db.Timestamptz
+  notes         String?
+  doneAt        DateTime? @map("done_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([doctorUserId, at])
+  @@map("agenda_items")
+}
+
+enum InvestigationKind {
+  LAB
+  RADIOLOGY
+  ULTRASOUND
+  ECG
+  OTHER
+}
+
+enum InvestigationStatus {
+  ORDERED
+  IN_PROGRESS
+  RESULT_READY
+  REVIEWED
+  CANCELLED
+}
+
+/// Tests the doctor ordered, tracked until the result is reviewed.
+model InvestigationOrder {
+  id               String              @id @default(uuid()) @db.Uuid
+  patientId        String              @map("patient_id") @db.Uuid
+  orderedById      String              @map("ordered_by_id") @db.Uuid
+  orgId            String              @map("org_id") @db.Uuid
+  encounterId      String?             @map("encounter_id") @db.Uuid
+  kind             InvestigationKind
+  name             String
+  urgent           Boolean             @default(false)
+  status           InvestigationStatus @default(ORDERED)
+  resultSummary    String?             @map("result_summary")
+  resultDocumentId String?             @map("result_document_id") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([orderedById, status])
+  @@index([patientId, createdAt])
+  @@map("investigation_orders")
+}
+
+/// Clinic running costs (rent, electricity, salaries …) for the clinic's own accounts.
+/// Separate from the partners' platform ledger.
+model ClinicExpense {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  period      String // YYYY-MM
+  category    String // RENT | ELECTRICITY | SALARIES | SUPPLIES | MAINTENANCE | OTHER
+  amountIqd   Int      @map("amount_iqd")
+  note        String?
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([orgId, period])
+  @@map("clinic_expenses")
 }

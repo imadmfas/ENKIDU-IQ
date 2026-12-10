@@ -139,24 +139,124 @@ async function seedDemoActivity(prisma: PrismaClient, ids: { doctorId: string; c
     if (!g) await prisma.careGrant.create({ data: { patientId: p.id, granteeUserId: ids.doctorId, orgId: ids.clinicId, source: 'REGISTRATION', expiresAt: new Date(Date.now() + 90 * 86400_000) } });
   }
 
-  // Upcoming appointments today and tomorrow.
-  const upcoming = await prisma.appointment.count({ where: { doctorUserId: ids.doctorId, status: { in: ['BOOKED', 'CHECKED_IN'] }, startsAt: { gt: new Date() } } });
-  if (upcoming === 0) {
-    const now = toBaghdad(new Date());
+  // Today's clinic flow (varied states) and tomorrow's bookings — rebuilt whenever today has none.
+  const today = toBaghdad(new Date());
+  const todayRange = { from: fromBaghdad(today.dateStr, 0), to: fromBaghdad(today.dateStr, 24 * 60) };
+  // Demo data v2 (clinic cockpit): refresh the synthetic doctor's current and future bookings once.
+  const version = await prisma.platformSetting.findUnique({ where: { key: 'demo_data_version' } });
+  if ((version?.value as number | undefined) !== 2) {
+    await prisma.appointment.deleteMany({ where: { doctorUserId: ids.doctorId, startsAt: { gte: todayRange.from } } });
+    await prisma.platformSetting.upsert({ where: { key: 'demo_data_version' }, create: { key: 'demo_data_version', value: 2 }, update: { value: 2 } });
+  }
+  const todayCount = await prisma.appointment.count({ where: { doctorUserId: ids.doctorId, startsAt: { gte: todayRange.from, lt: todayRange.to } } });
+  if (todayCount === 0) {
     const tomorrow = toBaghdad(new Date(Date.now() + 86400_000)).dateStr;
-    const reasons = ['مراجعة ضغط الدم', 'ألم في الصدر عند الجهد', 'نتائج تحليل السكر', 'صداع متكرر'];
-    const plan: { date: string; minute: number }[] = [];
-    // Today: slots after now inside 16:00–21:00 (or none if the day is over); tomorrow: a full afternoon.
-    for (let m = 16 * 60; m < 21 * 60 && plan.length < 5; m += 40) if (m > now.minuteOfDay + 20) plan.push({ date: now.dateStr, minute: m });
-    for (let m = 16 * 60; m < 19 * 60; m += 40) plan.push({ date: tomorrow, minute: m });
+    const fee = 25000;
+    const now = Date.now();
+    const plan: { date: string; minute: number; status: 'COMPLETED' | 'IN_EXAM' | 'CHECKED_IN' | 'BOOKED' | 'REQUESTED'; reason: string; visitType: string }[] = [
+      { date: today.dateStr, minute: 16 * 60, status: 'COMPLETED', reason: 'مراجعة ضغط الدم', visitType: 'FOLLOW_UP' },
+      { date: today.dateStr, minute: 16 * 60 + 20, status: 'IN_EXAM', reason: 'ألم في الصدر عند الجهد', visitType: 'NEW' },
+      { date: today.dateStr, minute: 16 * 60 + 40, status: 'CHECKED_IN', reason: 'نتائج تحليل السكر', visitType: 'FOLLOW_UP' },
+      { date: today.dateStr, minute: 17 * 60, status: 'CHECKED_IN', reason: 'صداع متكرر', visitType: 'NEW' },
+      { date: today.dateStr, minute: 17 * 60 + 40, status: 'BOOKED', reason: 'خفقان', visitType: 'NEW' },
+      { date: today.dateStr, minute: 18 * 60 + 20, status: 'REQUESTED', reason: 'استشارة قبل عملية', visitType: 'NEW' },
+      { date: tomorrow, minute: 16 * 60, status: 'BOOKED', reason: 'مراجعة', visitType: 'FOLLOW_UP' },
+      { date: tomorrow, minute: 16 * 60 + 40, status: 'BOOKED', reason: 'فحص دوري', visitType: 'NEW' },
+    ];
     let i = 0;
+    let queue = 0;
     for (const slot of plan) {
       const p = patients[i % patients.length];
       const startsAt = fromBaghdad(slot.date, slot.minute);
-      await prisma.appointment.create({
-        data: { patientId: p.id, doctorUserId: ids.doctorId, orgId: ids.clinicId, startsAt, endsAt: new Date(startsAt.getTime() + 20 * 60_000), reason: reasons[i % reasons.length], createdById: p.userId ?? ids.doctorId },
-      }).catch(() => undefined); // overlapping leftovers are skipped
+      const arrived = ['COMPLETED', 'IN_EXAM', 'CHECKED_IN'].includes(slot.status);
+      if (arrived) queue++;
+      await prisma.appointment
+        .create({
+          data: {
+            patientId: p.id,
+            doctorUserId: ids.doctorId,
+            orgId: ids.clinicId,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 20 * 60_000),
+            reason: slot.reason,
+            status: slot.status,
+            visitType: slot.visitType,
+            feeIqd: slot.visitType === 'FOLLOW_UP' ? 0 : fee,
+            paid: slot.status === 'COMPLETED' || slot.status === 'IN_EXAM',
+            queueNumber: arrived ? queue : null,
+            arrivedAt: arrived ? new Date(now - (40 - i * 10) * 60_000) : null,
+            examStartedAt: slot.status === 'COMPLETED' || slot.status === 'IN_EXAM' ? new Date(now - (25 - i * 10) * 60_000) : null,
+            completedAt: slot.status === 'COMPLETED' ? new Date(now - 10 * 60_000) : null,
+            createdById: p.userId ?? ids.doctorId,
+          },
+        })
+        .catch(() => undefined);
       i++;
+    }
+  }
+
+  // Doctor's agenda, investigations and clinic expenses.
+  if (!(await prisma.agendaItem.count({ where: { doctorUserId: ids.doctorId } }))) {
+    const in2days = new Date(Date.now() + 2 * 86400_000);
+    in2days.setUTCHours(6, 0, 0, 0); // 09:00 Baghdad
+    const in5days = new Date(Date.now() + 5 * 86400_000);
+    in5days.setUTCHours(11, 0, 0, 0);
+    await prisma.agendaItem.createMany({
+      data: [
+        { doctorUserId: ids.doctorId, kind: 'SURGERY', title: 'قسطرة قلبية للمريض مصطفى جاسم', location: 'مستشفى ابن البيطار — بغداد', at: in2days, remindMinutes: 24 * 60 },
+        { doctorUserId: ids.doctorId, kind: 'MEETING', title: 'اجتماع اللجنة العلمية', location: 'نقابة الأطباء', at: in5days, remindMinutes: 120 },
+      ],
+    });
+  }
+  if (!(await prisma.investigationOrder.count({ where: { orderedById: ids.doctorId } }))) {
+    await prisma.investigationOrder.createMany({
+      data: [
+        { patientId: main.id, orderedById: ids.doctorId, orgId: ids.clinicId, kind: 'ECG', name: 'تخطيط قلب كهربائي', status: 'RESULT_READY', resultSummary: 'نظم جيبي طبيعي، لا تغيّرات إقفارية حادة' },
+        { patientId: main.id, orderedById: ids.doctorId, orgId: ids.clinicId, kind: 'LAB', name: 'دهون الدم الشاملة (Lipid profile)', status: 'IN_PROGRESS' },
+        { patientId: patients[1].id, orderedById: ids.doctorId, orgId: ids.clinicId, kind: 'ULTRASOUND', name: 'سونار البطن', status: 'ORDERED', urgent: true },
+        { patientId: patients[2].id, orderedById: ids.doctorId, orgId: ids.clinicId, kind: 'RADIOLOGY', name: 'أشعة صدر', status: 'ORDERED' },
+        { patientId: patients[3].id, orderedById: ids.doctorId, orgId: ids.clinicId, kind: 'LAB', name: 'السكر التراكمي HbA1c', status: 'RESULT_READY', resultSummary: 'HbA1c = 7.4%' },
+      ],
+    });
+  }
+  const period = toBaghdad(new Date()).period;
+  if (!(await prisma.clinicExpense.count({ where: { orgId: ids.clinicId, period } }))) {
+    await prisma.clinicExpense.createMany({
+      data: [
+        { orgId: ids.clinicId, period, category: 'RENT', amountIqd: 750000, note: 'إيجار العيادة', createdById: ids.doctorId },
+        { orgId: ids.clinicId, period, category: 'ELECTRICITY', amountIqd: 180000, note: 'كهرباء ومولدة', createdById: ids.doctorId },
+        { orgId: ids.clinicId, period, category: 'SALARIES', amountIqd: 600000, note: 'سكرتيرة وممرض', createdById: ids.doctorId },
+        { orgId: ids.clinicId, period, category: 'SUPPLIES', amountIqd: 95000, note: 'مستلزمات طبية', createdById: ids.doctorId },
+      ],
+    });
+  }
+  // Past completed paid visits this month so the accounts have revenue to analyse.
+  const monthStart = fromBaghdad(`${period}-01`, 0);
+  const pastPaid = await prisma.appointment.count({ where: { orgId: ids.clinicId, paid: true, startsAt: { gte: monthStart, lt: todayRange.from } } });
+  if (pastPaid === 0 && today.day > 1) {
+    for (let d = 1; d < today.day; d++) {
+      const date = `${period}-${String(d).padStart(2, '0')}`;
+      for (let k = 0; k < 4; k++) {
+        const startsAt = fromBaghdad(date, 9 * 60 + k * 20); // morning slots, outside the demo booking hours
+        await prisma.appointment
+          .create({
+            data: {
+              patientId: patients[(d + k) % patients.length].id,
+              doctorUserId: ids.doctorId,
+              orgId: ids.clinicId,
+              startsAt,
+              endsAt: new Date(startsAt.getTime() + 20 * 60_000),
+              status: k === 3 && d % 3 === 0 ? 'NO_SHOW' : 'COMPLETED',
+              feeIqd: 25000,
+              paid: !(k === 3 && d % 3 === 0),
+              arrivedAt: startsAt,
+              examStartedAt: new Date(startsAt.getTime() + (8 + k * 3) * 60_000),
+              completedAt: new Date(startsAt.getTime() + 20 * 60_000),
+              createdById: ids.doctorId,
+            },
+          })
+          .catch(() => undefined);
+      }
     }
   }
 

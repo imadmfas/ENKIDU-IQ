@@ -134,14 +134,20 @@ export class DoctorsController {
   }
 }
 
+/** Statuses that occupy a time slot (mirrors the DB exclusion constraint). */
+export const SLOT_HOLDING = ['REQUESTED', 'BOOKED', 'CHECKED_IN', 'IN_EXAM', 'COMPLETED'] as const;
+
 export async function computeSlots(prisma: PrismaService, doctorUserId: string, orgId: string, date: string, subs: SubscriptionsService) {
   const profile = await prisma.doctorProfile.findFirst({ where: { userId: doctorUserId, verificationStatus: 'VERIFIED' } });
   if (!profile || !(await subs.canAcceptBookings(doctorUserId))) return [];
+  // Clinic holidays / closures offer no slots.
+  const closed = await prisma.clinicClosure.findFirst({ where: { doctorUserId, fromDate: { lte: new Date(date) }, toDate: { gte: new Date(date) } } });
+  if (closed) return [];
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
   const windows = await prisma.doctorAvailability.findMany({ where: { doctorUserId, orgId, weekday, org: { status: 'VERIFIED' } } });
   const { from, to } = baghdadDayRange(date);
   const taken = await prisma.appointment.findMany({
-    where: { doctorUserId, status: { in: ['BOOKED', 'CHECKED_IN', 'COMPLETED'] }, startsAt: { lt: to }, endsAt: { gt: from } },
+    where: { doctorUserId, status: { in: [...SLOT_HOLDING] }, startsAt: { lt: to }, endsAt: { gt: from } },
     select: { startsAt: true, endsAt: true },
   });
   const now = Date.now();

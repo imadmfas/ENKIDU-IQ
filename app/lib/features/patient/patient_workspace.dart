@@ -67,7 +67,7 @@ class _Home extends StatelessWidget {
         final appts = (data[1] as List).cast<Map<String, dynamic>>();
         final rx = (data[2] as List).cast<Map<String, dynamic>>();
         final timeline = ((data[3] as Map)['items'] as List).cast<Map<String, dynamic>>();
-        final upcoming = appts.where((a) => ['BOOKED', 'CHECKED_IN'].contains(a['status']) && toLocal(a['startsAt']).isAfter(baghdadNow().subtract(const Duration(hours: 2)))).toList()
+        final upcoming = appts.where((a) => ['REQUESTED', 'WAITLISTED', 'BOOKED', 'CHECKED_IN', 'IN_EXAM'].contains(a['status']) && toLocal(a['startsAt']).isAfter(baghdadNow().subtract(const Duration(hours: 2)))).toList()
           ..sort((a, b) => (a['startsAt'] as String).compareTo(b['startsAt'] as String));
         final allergies = (me['allergies'] as List).cast<Map<String, dynamic>>();
         final meds = [

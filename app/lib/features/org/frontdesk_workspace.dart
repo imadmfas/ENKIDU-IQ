@@ -71,7 +71,12 @@ class _FrontDeskWorkspaceState extends State<FrontDeskWorkspace> {
                             await reload();
                           }),
                         ])
-                      : StatusChip(a['status'] as String),
+                      : ['REQUESTED', 'WAITLISTED'].contains(a['status'])
+                          ? TextButton(onPressed: () async {
+                              await guard(context, () => api.post('/appointments/${a['id']}/accept'));
+                              await reload();
+                            }, child: Text(tr(context, 'تأكيد الحجز', 'Confirm')))
+                          : StatusChip(a['status'] as String),
                 ),
               ),
           ]),

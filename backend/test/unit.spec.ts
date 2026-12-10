@@ -108,3 +108,18 @@ describe('configuration safety', () => {
     expect(c.stagingTestPhones).toHaveLength(2);
   });
 });
+
+describe('clinic smart analysis', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { clinicInsights } = require('../src/clinic/insights');
+  const base = { visits: 40, completedVisits: 36, noShows: 6, paidVisits: 36, revenueIqd: 900000, unpaidIqd: 50000, expensesIqd: 1200000, expensesByCategory: { RENT: 700000, SALARIES: 500000 }, netIqd: -300000, avgWaitMinutes: 42, previous: { revenueIqd: 0, expensesIqd: 0, netIqd: 0 }, daysInMonth: 31, elapsedDays: 31 };
+  it('flags a loss, break-even, unpaid fees, high salaries, no-shows and long waits', () => {
+    const titles = clinicInsights(base).map((i: { title: string }) => i.title).join(' | ');
+    expect(titles).toMatch(/خسارة/);
+    expect(titles).toMatch(/نقطة التعادل: 48/); // 1,200,000 / 25,000
+    expect(titles).toMatch(/غير محصّلة/);
+    expect(titles).toMatch(/الرواتب/);
+    expect(titles).toMatch(/عدم الحضور 15/);
+    expect(titles).toMatch(/الانتظار 42/);
+  });
+});
