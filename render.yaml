@@ -19,6 +19,9 @@ services:
         value: staging
       - key: SEED_DEMO
         value: "true"
+      # Trial period: anyone can enter as a demo persona with one tap (no sign-in).
+      - key: DEMO_OPEN_ACCESS
+        value: "true"
       - key: STAGING_TEST_PHONES
         value: "07700000001,07700000002,07700000003,07700000004,07700000005,07700000006,07700000007"
       - key: STORAGE_DIR

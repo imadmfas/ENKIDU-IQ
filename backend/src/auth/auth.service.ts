@@ -6,6 +6,7 @@ import { CryptoService } from '../common/crypto.service';
 import { Err } from '../common/http';
 import { normalizeIraqiMobile } from '../common/iraq';
 import { PrismaService } from '../common/prisma.service';
+import { DEMO_PHONES } from '../seed/demo-seed';
 import { OtpSender } from './otp-sender';
 
 const OTP_TTL_MS = 5 * 60_000;
@@ -88,6 +89,22 @@ export class AuthService {
     const tokens = await this.issueSession(user.id, input.deviceLabel);
     await this.audit.record({ actorUserId: user.id, action: 'LOGIN', resourceType: 'session', resourceId: tokens.sessionId, ip });
     return { ...tokens, user: { id: user.id, fullNameAr: user.fullNameAr, phone: user.phone } };
+  }
+
+  /**
+   * Trial period only (DEMO_OPEN_ACCESS on a staging deployment): enter as one of the
+   * synthetic demo personas without a code. Refused everywhere else.
+   */
+  async demoLogin(persona: string, ip?: string) {
+    const cfg = loadConfig();
+    if (!cfg.demoOpenAccess || cfg.deployment !== 'staging') throw Err.notFound();
+    const phone = DEMO_PHONES[persona as keyof typeof DEMO_PHONES];
+    if (!phone) throw Err.bad('UNKNOWN_PERSONA');
+    const user = await this.prisma.user.findUnique({ where: { phone } });
+    if (!user) throw Err.notFound('DEMO_NOT_SEEDED');
+    const tokens = await this.issueSession(user.id, `demo:${persona}`);
+    await this.audit.record({ actorUserId: user.id, action: 'DEMO_LOGIN', resourceType: 'session', resourceId: tokens.sessionId, ip, meta: { persona } });
+    return { ...tokens, user: { id: user.id, fullNameAr: user.fullNameAr, phone: user.phone }, persona };
   }
 
   private async issueSession(userId: string, deviceLabel?: string) {

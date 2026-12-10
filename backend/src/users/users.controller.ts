@@ -54,6 +54,7 @@ export class UsersController {
   reference() {
     return {
       environment: loadConfig().deployment,
+      demoOpenAccess: loadConfig().demoOpenAccess,
       governorates: GOVERNORATES,
       currency: 'IQD',
       timezone: 'Asia/Baghdad',

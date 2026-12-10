@@ -12,6 +12,8 @@ export interface AppConfig {
   /** 'staging' = public demo with synthetic data only; 'live' = real patients. */
   deployment: 'live' | 'staging';
   stagingTestPhones: string[];
+  /** Staging only: one-tap entry as a demo persona, no OTP (trial period). */
+  demoOpenAccess: boolean;
   whatsapp: { token?: string; phoneNumberId?: string; template?: string; lang: string };
   storageDir: string;
   corsOrigins: string[];
@@ -45,6 +47,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const stagingTestPhones = (env.STAGING_TEST_PHONES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (otpDriver === 'staging' && !stagingTestPhones.length) throw new Error('OTP_DRIVER=staging requires STAGING_TEST_PHONES');
+  const demoOpenAccess = env.DEMO_OPEN_ACCESS === 'true';
+  if (demoOpenAccess && deployment !== 'staging') throw new Error('DEMO_OPEN_ACCESS requires DEPLOYMENT_KIND=staging');
   if (otpDriver === 'whatsapp' && (!env.WHATSAPP_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_OTP_TEMPLATE)) {
     throw new Error('OTP_DRIVER=whatsapp requires WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_OTP_TEMPLATE');
   }
@@ -58,6 +62,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     otpDriver,
     deployment,
     stagingTestPhones,
+    demoOpenAccess,
     whatsapp: {
       token: env.WHATSAPP_TOKEN,
       phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,

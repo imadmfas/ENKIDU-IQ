@@ -7,6 +7,7 @@ import '../admin/admin_workspace.dart';
 import '../common/notifications_screen.dart';
 import '../doctor/doctor_workspace.dart';
 import '../finance/finance_workspace.dart';
+import '../home/landing_screen.dart';
 import '../org/frontdesk_workspace.dart';
 import '../org/lab_workspace.dart';
 import '../org/org_admin_workspace.dart';
@@ -62,6 +63,16 @@ class HomeShell extends StatelessWidget {
           Flexible(child: Text(label(context, w), overflow: TextOverflow.ellipsis)),
         ]),
         actions: [
+          if (s.demoMode)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                icon: const Icon(Icons.swap_horiz_rounded, size: 20),
+                label: Text(tr(context, 'تبديل الدور', 'Switch role')),
+                onPressed: () => showPersonaSwitcher(context),
+              ),
+            ),
           IconButton(
             tooltip: tr(context, 'التنبيهات', 'Notifications'),
             icon: const Icon(Icons.notifications_none),
@@ -73,7 +84,13 @@ class HomeShell extends StatelessWidget {
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700))),
               PopupMenuItem(value: 'lang', child: ListTile(leading: const Icon(Icons.translate), title: Text(s.locale.languageCode == 'ar' ? 'English' : 'العربية'))),
-              PopupMenuItem(value: 'out', child: ListTile(leading: const Icon(Icons.logout), title: Text(tr(context, 'تسجيل الخروج', 'Sign out')))),
+              PopupMenuItem(
+                value: 'out',
+                child: ListTile(
+                  leading: Icon(s.demoMode ? Icons.home_outlined : Icons.logout),
+                  title: Text(s.demoMode ? tr(context, 'العودة إلى الصفحة الرئيسية', 'Back to home page') : tr(context, 'تسجيل الخروج', 'Sign out')),
+                ),
+              ),
             ],
             onSelected: (v) {
               if (v == 'lang') s.toggleLocale();
@@ -110,4 +127,37 @@ class HomeShell extends StatelessWidget {
       body: KeyedSubtree(key: ValueKey(w), child: body),
     );
   }
+}
+
+/// Bottom sheet listing the trial personas; one tap switches.
+Future<void> showPersonaSwitcher(BuildContext context) async {
+  final s = context.read<Session>();
+  final chosen = await showModalBottomSheet<Persona>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr(context, 'جرّب دورًا آخر', 'Try another role'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          for (final p in demoPersonas)
+            Builder(builder: (_) {
+              final i = personaInfo[p.id]!;
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: CircleAvatar(backgroundColor: i.color.withValues(alpha: 0.12), child: Icon(i.icon, color: i.color)),
+                title: Text(tr(context, i.ar, i.en), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(tr(context, i.descAr, i.descEn)),
+                trailing: s.persona == p.id ? const Icon(Icons.check_circle, color: Colors.teal) : null,
+                onTap: () => Navigator.pop(c, p),
+              );
+            }),
+        ]),
+      ),
+    ),
+  );
+  if (chosen == null || !context.mounted) return;
+  await guard(context, () => s.enterDemo(chosen));
 }

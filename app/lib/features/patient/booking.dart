@@ -53,7 +53,7 @@ class _DoctorSearchState extends State<DoctorSearch> {
                     leading: const CircleAvatar(child: Icon(Icons.medical_services_outlined)),
                     title: Text(doc['fullNameAr'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('${doc['specialty']} · ${doc['governorate']}${doc['consultationFeeIqd'] != null ? ' · ${fmtIqd(doc['consultationFeeIqd'])}' : ''}'),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DoctorDetail(userId: doc['userId'] as String))),
                   ),
                 ),

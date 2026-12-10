@@ -99,6 +99,9 @@ describe('configuration safety', () => {
   it('refuses weak secrets', () => {
     expect(() => loadConfig({ ...base, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
   });
+  it('refuses open demo access outside staging', () => {
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production', OTP_DRIVER: 'whatsapp', WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_OTP_TEMPLATE: 'x', DEMO_OPEN_ACCESS: 'true' })).toThrow(/DEMO_OPEN_ACCESS/);
+  });
   it('accepts a staging deployment with test numbers', () => {
     const c = loadConfig({ ...base, NODE_ENV: 'production', OTP_DRIVER: 'staging', DEPLOYMENT_KIND: 'staging', STAGING_TEST_PHONES: '07700000001,07700000002' });
     expect(c.deployment).toBe('staging');

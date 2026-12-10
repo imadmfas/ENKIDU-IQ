@@ -7,6 +7,23 @@ import 'api.dart';
 
 enum Workspace { patient, doctor, frontDesk, pharmacy, lab, orgAdmin, platformAdmin, finance }
 
+/// Trial personas (staging only). Each maps to a synthetic demo account on the server.
+class Persona {
+  const Persona(this.id, this.workspace);
+  final String id;
+  final Workspace workspace;
+}
+
+const demoPersonas = [
+  Persona('patient', Workspace.patient),
+  Persona('doctor', Workspace.doctor),
+  Persona('pharmacist', Workspace.pharmacy),
+  Persona('receptionist', Workspace.frontDesk),
+  Persona('labTech', Workspace.lab),
+  Persona('partner2', Workspace.platformAdmin),
+  Persona('partner1', Workspace.finance),
+];
+
 /// Authenticated user state and the realtime connection.
 class Session extends ChangeNotifier {
   Session(this.api) {
@@ -18,6 +35,9 @@ class Session extends ChangeNotifier {
   bool loading = true;
   Workspace? current;
   Locale locale = const Locale('ar');
+  /// True while the platform is in its open trial: no sign-in, one-tap personas.
+  bool demoMode = false;
+  String? persona;
   io.Socket? _socket;
   final _listeners = <String, List<void Function(dynamic)>>{};
 
@@ -35,7 +55,7 @@ class Session extends ChangeNotifier {
 
   /// Workspaces derived from what the server says this person is — never from client claims.
   List<Workspace> get workspaces {
-    final w = <Workspace>[Workspace.patient];
+    final w = <Workspace>[];
     if (doctor != null) w.add(Workspace.doctor);
     if (orgsWithRoles(['RECEPTIONIST', 'NURSE']).isNotEmpty) w.add(Workspace.frontDesk);
     if (orgsWithRoles(['PHARMACIST']).isNotEmpty) w.add(Workspace.pharmacy);
@@ -43,10 +63,16 @@ class Session extends ChangeNotifier {
     if (memberships.any((m) => m['role'] == 'ORG_OWNER')) w.add(Workspace.orgAdmin);
     if (platformRoles.any((r) => ['PLATFORM_OWNER', 'SUPER_ADMIN', 'SUPPORT', 'AUDITOR', 'TECH_ADMIN'].contains(r))) w.add(Workspace.platformAdmin);
     if (isPartner || platformRoles.contains('FINANCE_ADMIN')) w.add(Workspace.finance);
+    // "My health" for people with a record, and for everyone who has nothing else yet.
+    if (patient != null || w.isEmpty || !demoMode) w.insert(0, Workspace.patient);
     return w;
   }
 
   Future<void> bootstrap() async {
+    try {
+      final ref = await api.get('/public/reference') as Map<String, dynamic>;
+      demoMode = ref['demoOpenAccess'] == true;
+    } catch (_) {}
     await api.restore();
     if (api.hasSession) {
       try {
@@ -69,6 +95,27 @@ class Session extends ChangeNotifier {
     }
     _connectSocket();
     notifyListeners();
+  }
+
+  /// One tap into the trial as a persona; switching personas replaces the session.
+  Future<void> enterDemo(Persona p) async {
+    if (signedIn) await _dropSession();
+    final tokens = await api.post('/auth/demo', {'persona': p.id}) as Map<String, dynamic>;
+    persona = p.id;
+    current = p.workspace;
+    await completeLogin(tokens);
+    if (workspaces.contains(p.workspace)) current = p.workspace;
+    notifyListeners();
+  }
+
+  Future<void> _dropSession() async {
+    try {
+      if (api.accessToken != null) await api.post('/auth/logout');
+    } catch (_) {}
+    _socket?.dispose();
+    _socket = null;
+    await api.clear();
+    me = null;
   }
 
   Future<void> completeLogin(Map<String, dynamic> tokens) async {
@@ -95,6 +142,7 @@ class Session extends ChangeNotifier {
     await api.clear();
     me = null;
     current = null;
+    persona = null;
     notifyListeners();
   }
 

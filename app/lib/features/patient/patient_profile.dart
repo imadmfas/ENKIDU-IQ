@@ -313,7 +313,7 @@ class _DependentsScreenState extends State<DependentsScreen> {
                 leading: const CircleAvatar(child: Icon(Icons.child_care)),
                 title: Text('${d['firstNameAr']} ${d['lastNameAr']}'),
                 subtitle: Text('${d['relationship']} · ${d['enkiduId']}'),
-                trailing: const Icon(Icons.chevron_left),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DependentDetail(d: d))),
               ),
             ),

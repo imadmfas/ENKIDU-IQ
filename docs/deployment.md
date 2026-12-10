@@ -3,6 +3,7 @@
 ## 0. Current staging environment
 - Web app: https://imadmfas.github.io/ENKIDU-IQ/ (built by `pages.yml`)
 - API: https://enkidu-iq-api-staging.onrender.com (Render Blueprint `render.yaml`, free plans)
+- Open trial: `DEMO_OPEN_ACCESS=true` — no sign-in; visitors pick a role (patient, doctor, pharmacy, reception, lab, platform admin, partners) on the home page and can switch at any time. Turn it off (remove the variable) to return to phone sign-in.
 - Mode: `DEPLOYMENT_KIND=staging`, `OTP_DRIVER=staging` — only the test numbers 0770 000 0001…0007 can sign in, and the code is shown on screen. Synthetic demo data is seeded on start. **Never enter real patient data here.**
 
 ## 1. Components

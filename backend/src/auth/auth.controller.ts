@@ -17,6 +17,9 @@ class VerifyOtpDto {
   @IsOptional() @IsString() @Length(3, 120) fullNameAr?: string;
   @IsOptional() @IsString() @MaxLength(80) deviceLabel?: string;
 }
+class DemoDto {
+  @IsString() @MaxLength(20) persona: string;
+}
 class RefreshDto {
   @IsString() @MaxLength(200) refreshToken: string;
 }
@@ -40,6 +43,14 @@ export class AuthController {
   @HttpCode(200)
   verify(@Body() dto: VerifyOtpDto, @ClientIp() ip?: string) {
     return this.auth.verifyOtp(dto, ip);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('demo')
+  @HttpCode(200)
+  demo(@Body() dto: DemoDto, @ClientIp() ip?: string) {
+    return this.auth.demoLogin(dto.persona, ip);
   }
 
   @Public()

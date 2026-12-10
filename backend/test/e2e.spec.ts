@@ -100,6 +100,10 @@ describe('authentication', () => {
     await api.get('/me').expect(401);
   });
 
+  it('has no password-less demo entry outside a staging trial', async () => {
+    await new Api(app).post('/auth/demo', { persona: 'doctor' }).expect(404);
+  });
+
   it('requires authentication for private routes', async () => {
     await new Api(app).get('/me').expect(401);
     await new Api(app, 'garbage').get('/me').expect(401);

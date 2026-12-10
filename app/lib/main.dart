@@ -6,6 +6,7 @@ import 'core/api.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
 import 'features/auth/login_screen.dart';
+import 'features/home/landing_screen.dart';
 import 'features/shell/home_shell.dart';
 
 void main() {
@@ -38,7 +39,9 @@ class EnkiduApp extends StatelessWidget {
           ? const _Splash()
           : s.signedIn
               ? const HomeShell()
-              : const LoginScreen(),
+              : s.demoMode
+                  ? const LandingScreen()
+                  : const LoginScreen(),
     );
   }
 }
