@@ -7,9 +7,10 @@ import 'package:printing/printing.dart';
 
 import '../../core/ui.dart';
 import '../patient/booking.dart';
-import '../patient/patient_profile.dart';
+import 'patient_chart.dart';
 
-/// Creates a patient file in the doctor's clinic: full name, medical number, barcode.
+/// Quick walk-in file: name, sex, age, optional phone. On save the medical number is
+/// issued and the doctor lands straight on the prescription.
 class NewPatientFileScreen extends StatefulWidget {
   const NewPatientFileScreen({super.key, required this.orgId});
   final String orgId;
@@ -18,31 +19,78 @@ class NewPatientFileScreen extends StatefulWidget {
 }
 
 class _NewPatientFileScreenState extends State<NewPatientFileScreen> {
+  final first = TextEditingController();
+  final last = TextEditingController();
+  final age = TextEditingController();
   final phone = TextEditingController();
+  String sex = 'MALE';
+  bool busy = false;
+
+  Future<void> _save() async {
+    final a = int.tryParse(age.text.trim());
+    if (first.text.trim().length < 2 || last.text.trim().length < 2 || a == null || a < 0 || a > 120) {
+      toast(context, tr(context, 'اكتب الاسم واسم العائلة والعمر', 'Enter first name, family name and age'), error: true);
+      return;
+    }
+    setState(() => busy = true);
+    final r = await guard(context, () => apiOf(context).post('/patients', {
+          'orgId': widget.orgId,
+          'firstNameAr': first.text.trim(),
+          'lastNameAr': last.text.trim(),
+          'sex': sex,
+          'ageYears': a,
+          if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
+        }));
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (r == null) return;
+    final p = (r as Map).cast<String, dynamic>();
+    if (p['possibleDuplicate'] == true) toast(context, tr(context, 'قد يكون للمريض ملف سابق بهذا الهاتف؛ يمكن ربطه برمز QR الخاص به.', 'This phone may already have a file.'));
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PrescriptionComposer(patientId: p['id'] as String, orgId: widget.orgId, newPatient: true)));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr(context, 'ملف مريض جديد', 'New patient file'))),
         body: PageBody(maxWidth: 560, children: [
-          Text(tr(context, 'يحصل المريض على رقم طبي دائم وباركود يُطبع على بطاقته.', 'The patient gets a permanent medical number and a printable barcode.')),
+          Text(tr(context, 'بعد الحفظ يتولّد الرقم الطبي والباركود، وتنتقل مباشرة إلى الراجيتة.', 'Saving issues the medical number and opens the prescription.')),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
-              child: DemographicsForm(
-                submitLabel: tr(context, 'إنشاء الملف', 'Create file'),
-                extra: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr(context, 'هاتف المريض (اختياري)', 'Patient phone (optional)'))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: TextField(controller: first, autofocus: true, textInputAction: TextInputAction.next, decoration: InputDecoration(labelText: tr(context, 'الاسم', 'First name')))),
+                  const SizedBox(width: 10),
+                  Expanded(child: TextField(controller: last, textInputAction: TextInputAction.next, decoration: InputDecoration(labelText: tr(context, 'اسم الأب أو العائلة', 'Family name')))),
+                ]),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(
+                    child: SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(value: 'MALE', label: Text(tr(context, 'ذكر', 'Male'))),
+                        ButtonSegment(value: 'FEMALE', label: Text(tr(context, 'أنثى', 'Female'))),
+                      ],
+                      selected: {sex},
+                      onSelectionChanged: (v) => setState(() => sex = v.first),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 110,
+                    child: TextField(controller: age, keyboardType: TextInputType.number, textInputAction: TextInputAction.next, decoration: InputDecoration(labelText: tr(context, 'العمر', 'Age'), suffixText: tr(context, 'سنة', 'y'))),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+                TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr(context, 'الهاتف (اختياري)', 'Phone (optional)'))),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  onPressed: busy ? null : _save,
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: Text(tr(context, 'حفظ والانتقال إلى الراجيتة', 'Save & write prescription')),
                 ),
-                onSubmit: (body) async {
-                  final r = await guard(context, () => apiOf(context).post('/patients', {...body, 'orgId': widget.orgId, if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim()}));
-                  if (r != null && context.mounted) {
-                    if ((r as Map)['possibleDuplicate'] == true) {
-                      toast(context, tr(context, 'قد يكون للمريض ملف سابق؛ يمكن ربطه برمز QR الخاص به.', 'This patient may already have a file; link it with their QR.'));
-                    }
-                    Navigator.pop(context, r.cast<String, dynamic>());
-                  }
-                },
-              ),
+              ]),
             ),
           ),
         ]),

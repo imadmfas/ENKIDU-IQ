@@ -30,6 +30,8 @@ class CreateRxDto {
   @IsOptional() @IsUUID() encounterId?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(15) @ValidateNested({ each: true }) @Type(() => ItemDto) items: ItemDto[];
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @IsOptional() @IsString() @MaxLength(300) chiefComplaint?: string;
+  @IsOptional() @IsString() @MaxLength(300) diagnosis?: string;
   @IsOptional() @IsString() @Length(10, 500) allergyOverrideReason?: string;
   @IsOptional() @IsUUID() targetPharmacyId?: string;
   @IsString() @Length(8, 80) idempotencyKey: string;
@@ -108,6 +110,8 @@ export class PrescriptionsController {
             orgId: dto.orgId,
             encounterId: dto.encounterId,
             notes: dto.notes,
+            chiefComplaint: dto.chiefComplaint?.trim() || null,
+            diagnosis: dto.diagnosis?.trim() || null,
             verifyTokenHash: this.crypto.mac(token),
             verifyTokenCipher: this.crypto.encrypt(token),
             targetPharmacyId: dto.targetPharmacyId,
@@ -287,7 +291,7 @@ export class PrescriptionsController {
     if (!rx) throw Err.notFound();
     if (rx.prescriberUserId !== user.id) await this.access.requireChart(user, rx.patientId, 'RX_READ', ip);
     const [patient, prescriber, org] = await Promise.all([
-      this.prisma.patient.findUniqueOrThrow({ where: { id: rx.patientId }, select: { enkiduId: true, firstNameAr: true, lastNameAr: true, firstNameEn: true, lastNameEn: true, sex: true, birthDate: true } }),
+      this.prisma.patient.findUniqueOrThrow({ where: { id: rx.patientId }, select: { enkiduId: true, firstNameAr: true, lastNameAr: true, firstNameEn: true, lastNameEn: true, sex: true, birthDate: true, birthDateEstimated: true } }),
       this.prisma.doctorProfile.findUnique({ where: { userId: rx.prescriberUserId }, include: { user: { select: { fullNameAr: true, fullNameEn: true } } } }),
       this.prisma.organization.findUnique({ where: { id: rx.orgId }, select: { nameAr: true, nameEn: true, address: true, city: true, governorate: true, phone: true } }),
     ]);

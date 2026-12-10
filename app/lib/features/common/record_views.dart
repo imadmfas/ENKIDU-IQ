@@ -161,6 +161,8 @@ class PrescriptionView extends StatelessWidget {
                   KeyValue(tr(context, 'الطبيب', 'Prescriber'), '${(rx['prescriber'] as Map?)?['name'] ?? ''}'),
                   KeyValue(tr(context, 'التاريخ', 'Date'), fmtDate(context, rx['createdAt'])),
                   KeyValue(tr(context, 'صالحة حتى', 'Valid until'), fmtDate(context, rx['expiresAt'])),
+                  if (rx['chiefComplaint'] != null) KeyValue('C/O', '${rx['chiefComplaint']}'),
+                  if (rx['diagnosis'] != null) KeyValue('Dx', '${rx['diagnosis']}'),
                   const Divider(height: 26),
                   for (final i in items)
                     ListTile(

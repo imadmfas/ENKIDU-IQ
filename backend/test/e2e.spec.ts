@@ -255,6 +255,29 @@ describe('clinic cockpit', () => {
     expect(board.stats.revenuePaidIqd).toBeGreaterThanOrEqual(30000);
   });
 
+  it('walk-in file with age only, then a prescription carrying complaint and diagnosis', async () => {
+    await docA.post('/patients', { orgId: clinicX, firstNameAr: 'حسين', lastNameAr: 'علي', sex: 'MALE' }).expect(400);
+    const p = (await docA.post('/patients', { orgId: clinicX, firstNameAr: 'حسين', lastNameAr: 'علي', sex: 'MALE', ageYears: 40 }).expect(201)).body;
+    expect(p.birthDateEstimated).toBe(true);
+    expect(new Date().getUTCFullYear() - new Date(p.birthDate).getUTCFullYear()).toBe(40);
+    expect(p.enkiduId).toMatch(/^ENK-IQ-/);
+    const rx = (await docA
+      .post('/prescriptions', {
+        patientId: p.id,
+        orgId: clinicX,
+        chiefComplaint: 'Sore throat and fever for 3 days',
+        diagnosis: 'Acute tonsillitis',
+        items: [{ medicationName: 'Paracetamol', genericName: 'paracetamol', strength: '500 mg', dosageForm: 'tablet', route: 'oral', frequency: '1 x 3', durationDays: 5, quantity: 1 }],
+        idempotencyKey: key(),
+      })
+      .expect(201)).body;
+    expect(rx.diagnosis).toBe('Acute tonsillitis');
+    expect(rx.chiefComplaint).toContain('Sore throat');
+    expect(rx.patient.birthDateEstimated).toBe(true);
+    const list = (await docA.get(`/patients/${p.id}/prescriptions`).expect(200)).body;
+    expect(list[0].diagnosis).toBe('Acute tonsillitis');
+  });
+
   it('closures remove the day from booking', async () => {
     const c = (await docA.post('/doctors/me/closures', { fromDate: tomorrow.dateStr, toDate: tomorrow.dateStr, reason: 'مؤتمر' }).expect(201)).body;
     const slots = (await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`)).body.slots;

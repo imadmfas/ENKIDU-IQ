@@ -316,11 +316,8 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
   Future<void> _newPatient() async {
     final orgs = session.orgsWithRoles(['DOCTOR', 'DENTIST']);
     if (orgs.isEmpty) return toast(context, tr(context, 'أنشئ عيادتك أولًا من «منشأتي»', 'Create your clinic first'), error: true);
-    final created = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => NewPatientFileScreen(orgId: orgs.first['id'] as String)));
-    if (created != null && mounted) {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => MedicalCardScreen(patient: created, offerBooking: true)));
-      await _load();
-    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => NewPatientFileScreen(orgId: orgs.first['id'] as String)));
+    await _load();
   }
 
   Future<void> _openByCode() async {

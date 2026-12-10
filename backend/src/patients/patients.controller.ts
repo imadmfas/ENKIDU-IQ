@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AllergySeverity, Sex } from '@prisma/client';
-import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ValidateIf, ArrayMaxSize, IsArray, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { AccessService } from '../access/access.service';
 import { AuditService } from '../audit/audit.service';
 import { CryptoService } from '../common/crypto.service';
@@ -18,7 +18,9 @@ class PatientDemographicsDto {
   @IsOptional() @IsString() @MaxLength(60) firstNameEn?: string;
   @IsOptional() @IsString() @MaxLength(60) lastNameEn?: string;
   @IsEnum(Sex) sex: Sex;
-  @IsDateString() birthDate: string;
+  /** Exact date of birth, or ageYears when only the age is known. */
+  @ValidateIf((o) => o.ageYears === undefined || o.ageYears === null) @IsDateString() birthDate?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(120) ageYears?: number;
   @IsOptional() @IsIn(GOVERNORATES as unknown as string[]) governorate?: string;
   @IsOptional() @IsIn(BLOOD_TYPES) bloodType?: string;
   @IsOptional() @IsString() @MaxLength(100) emergencyContactName?: string;
@@ -107,7 +109,7 @@ export class PatientsController {
       await this.audit.record({ actorUserId: user.id, action: 'PATIENT_CLAIM', resourceType: 'patient', resourceId: p.id, patientId: p.id });
       return { ...p, claimedExisting: true };
     }
-    const p = await this.createWithUniqueId({ ...dto, birthDate: new Date(dto.birthDate), phone: me.phone, userId: user.id, createdById: user.id });
+    const p = await this.createWithUniqueId({ ...pickDemographics(dto), ...resolveBirth(dto), phone: me.phone, userId: user.id, createdById: user.id });
     await this.audit.record({ actorUserId: user.id, action: 'PATIENT_CREATE_SELF', resourceType: 'patient', resourceId: p.id, patientId: p.id });
     return p;
   }
@@ -158,7 +160,7 @@ export class PatientsController {
   /** A caregiver can register a dependent (e.g. a child) who has no phone of their own. */
   @Post('me/dependents')
   async addDependent(@CurrentUser() user: AuthUser, @Body() dto: DependentDto) {
-    const p = await this.createWithUniqueId({ ...pickDemographics(dto), birthDate: new Date(dto.birthDate), createdById: user.id });
+    const p = await this.createWithUniqueId({ ...pickDemographics(dto), ...resolveBirth(dto), createdById: user.id });
     await this.prisma.patientCaregiver.create({ data: { patientId: p.id, caregiverUserId: user.id, relationship: (dto.relationship ?? 'ولي أمر').slice(0, 60) } });
     await this.audit.record({ actorUserId: user.id, action: 'DEPENDENT_CREATE', resourceType: 'patient', resourceId: p.id, patientId: p.id });
     return p;
@@ -282,14 +284,10 @@ export class PatientsController {
     await this.access.requireOrgRole(user.id, dto.orgId, ['DOCTOR', 'DENTIST', 'NURSE', 'RECEPTIONIST'], { orgTypes: ['CLINIC', 'HOSPITAL', 'LABORATORY', 'RADIOLOGY'] });
     const phone = dto.phone ? normalizeIraqiMobile(dto.phone) : null;
     if (dto.phone && !phone) throw Err.bad('INVALID_PHONE');
-    const birthDate = new Date(dto.birthDate);
-    const dup = await this.prisma.patient.count({
-      where: {
-        mergedIntoId: null,
-        OR: [...(phone ? [{ phone }] : []), { firstNameAr: dto.firstNameAr, lastNameAr: dto.lastNameAr, birthDate }],
-      },
-    });
-    const p = await this.createWithUniqueId({ ...pickDemographics(dto), birthDate, phone, createdById: user.id });
+    const birth = resolveBirth(dto);
+    const sameName = birth.birthDateEstimated ? [] : [{ firstNameAr: dto.firstNameAr, lastNameAr: dto.lastNameAr, birthDate: birth.birthDate }];
+    const dup = phone || sameName.length ? await this.prisma.patient.count({ where: { mergedIntoId: null, OR: [...(phone ? [{ phone }] : []), ...sameName] } }) : 0;
+    const p = await this.createWithUniqueId({ ...pickDemographics(dto), ...birth, phone, createdById: user.id });
     await this.access.grant({ patientId: p.id, granteeUserId: user.id, orgId: dto.orgId, source: 'REGISTRATION', hours: REGISTRATION_GRANT_HOURS });
     await this.audit.record({ actorUserId: user.id, action: 'PATIENT_CREATE_STAFF', resourceType: 'patient', resourceId: p.id, patientId: p.id, orgId: dto.orgId, meta: { possibleDuplicate: dup > 0 } });
     return { ...p, possibleDuplicate: dup > 0 };
@@ -402,6 +400,14 @@ export class PatientsController {
     }
     throw new Error('Could not allocate a unique Enkidu ID');
   }
+}
+
+/** Age-only entry is stored as an estimated date (today minus the age), flagged as such. */
+function resolveBirth(d: PatientDemographicsDto): { birthDate: Date; birthDateEstimated: boolean } {
+  if (d.birthDate) return { birthDate: new Date(d.birthDate), birthDateEstimated: false };
+  if (d.ageYears === undefined || d.ageYears === null) throw Err.bad('BIRTH_DATE_OR_AGE_REQUIRED');
+  const now = new Date();
+  return { birthDate: new Date(Date.UTC(now.getUTCFullYear() - d.ageYears, now.getUTCMonth(), now.getUTCDate())), birthDateEstimated: true };
 }
 
 function pickDemographics(d: PatientDemographicsDto) {

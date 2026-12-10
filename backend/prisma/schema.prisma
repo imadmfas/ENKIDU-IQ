@@ -168,6 +168,7 @@ model Patient {
   lastNameEn   String?   @map("last_name_en")
   sex          Sex
   birthDate    DateTime  @map("birth_date") @db.Date
+  birthDateEstimated Boolean @default(false) @map("birth_date_estimated") // entered as age only
   phone        String?
   governorate  String?
   bloodType    String?   @map("blood_type")
@@ -437,6 +438,8 @@ model Prescription {
   encounter         Encounter?         @relation(fields: [encounterId], references: [id])
   status            PrescriptionStatus @default(ACTIVE)
   notes             String?
+  chiefComplaint    String?            @map("chief_complaint") // printed on the prescription (English)
+  diagnosis         String?
   verifyTokenHash   String             @unique @map("verify_token_hash")
   verifyTokenCipher String             @map("verify_token_cipher")
   targetPharmacyId  String?            @map("target_pharmacy_id") @db.Uuid
