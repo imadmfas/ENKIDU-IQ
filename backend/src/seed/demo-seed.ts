@@ -5,6 +5,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { canonical } from '../audit/audit.service';
+import { canDonate } from '../blood/blood.controller';
 import { CryptoService } from '../common/crypto.service';
 import { fromBaghdad, toBaghdad } from '../common/iraq';
 import { LedgerService } from '../finance/ledger.service';
@@ -19,6 +20,8 @@ export const DEMO_PHONES = {
   receptionist: '+9647700000006',
   labTech: '+9647700000007',
   dentist: '+9647700000008',
+  donor: '+9647700000009',
+  bloodbank: '+9647700000010',
 };
 
 export async function seedDemo(prisma: PrismaClient) {
@@ -110,6 +113,7 @@ export async function seedDemo(prisma: PrismaClient) {
   }
   await seedDentalDemo(prisma, { approverId: p2.id, receptionistId: receptionist.id });
   await seedDemoPins(prisma);
+  await seedBloodDemo(prisma, { approverId: p2.id });
   await seedDemoActivity(prisma, { doctorId: doctor.id, clinicId: clinic.id, pharmacyId: pharmacy.id, patientUserId: patientUser.id, partnerIds: [p1.id, p2.id] });
   console.log('Staging demo network ready (synthetic data).');
 }
@@ -493,5 +497,91 @@ async function seedDemoPins(prisma: PrismaClient) {
     const phone = DEMO_PHONES[persona as keyof typeof DEMO_PHONES];
     const u = await prisma.user.findUnique({ where: { phone } });
     if (u && !u.pinHash) await prisma.user.update({ where: { id: u.id }, data: { pinHash: crypto.hashPin(pin) } });
+  }
+}
+
+/** Synthetic blood network: banks and hospitals (all marked تجريبي), stock, open calls, donors and responders. */
+async function seedBloodDemo(prisma: PrismaClient, ids: { approverId: string }) {
+  const staff = await prisma.user.upsert({ where: { phone: DEMO_PHONES.bloodbank }, update: {}, create: { phone: DEMO_PHONES.bloodbank, fullNameAr: 'موظف مصرف الدم (تجريبي)' } });
+  const donorUser = await prisma.user.upsert({ where: { phone: DEMO_PHONES.donor }, update: {}, create: { phone: DEMO_PHONES.donor, fullNameAr: 'حسين علي كريم (تجريبي)' } });
+  const orgDefs = [
+    { nameAr: 'مصرف الدم الوطني (تجريبي)', type: 'BLOOD_BANK' as const, governorate: 'بغداد', city: 'باب المعظم' },
+    { nameAr: 'مستشفى دجلة العام (تجريبي)', type: 'HOSPITAL' as const, governorate: 'بغداد', city: 'الكرخ' },
+    { nameAr: 'مستشفى الرافدين التعليمي (تجريبي)', type: 'HOSPITAL' as const, governorate: 'بابل', city: 'الحلة' },
+    { nameAr: 'مستشفى شط العرب (تجريبي)', type: 'HOSPITAL' as const, governorate: 'البصرة', city: 'البصرة' },
+    { nameAr: 'مصرف دم أربيل (تجريبي)', type: 'BLOOD_BANK' as const, governorate: 'أربيل', city: 'أربيل' },
+    { nameAr: 'مستشفى الفرات العام (تجريبي)', type: 'HOSPITAL' as const, governorate: 'الأنبار', city: 'الفلوجة' },
+  ];
+  const orgs = [];
+  for (const o of orgDefs) {
+    const org =
+      (await prisma.organization.findFirst({ where: { nameAr: o.nameAr, type: o.type } })) ??
+      (await prisma.organization.create({ data: { ...o, status: 'VERIFIED', verifiedAt: new Date(), createdById: ids.approverId } }));
+    orgs.push(org);
+    for (const role of ['ORG_OWNER', 'LAB_TECH'] as const) {
+      await prisma.membership.upsert({ where: { orgId_userId_role: { orgId: org.id, userId: staff.id, role } }, update: { active: true }, create: { orgId: org.id, userId: staff.id, role } });
+    }
+  }
+  const types = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'];
+  const stockByOrg = [
+    [84, 6, 68, 12, 59, 8, 31, 4],
+    [22, 3, 18, 2, 15, 1, 9, 0],
+    [40, 5, 33, 7, 28, 6, 14, 3],
+    [35, 2, 29, 9, 24, 4, 11, 2],
+    [51, 9, 47, 11, 38, 7, 19, 5],
+    [18, 2, 15, 3, 12, 1, 6, 1],
+  ];
+  for (const [i, org] of orgs.entries()) {
+    if (await prisma.bloodInventory.count({ where: { orgId: org.id } })) continue;
+    await prisma.bloodInventory.createMany({ data: types.map((t, j) => ({ orgId: org.id, bloodType: t, units: stockByOrg[i][j], updatedById: staff.id })) });
+  }
+
+  // Donors: the persona plus a synthetic crowd across governorates.
+  const donorCode = () => `DW-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  await prisma.bloodDonor.upsert({
+    where: { userId: donorUser.id },
+    update: {},
+    create: { userId: donorUser.id, donorCode: 'DW-BG-4092', bloodType: 'O+', sex: 'MALE', governorate: 'بغداد', city: 'الكرادة', lastDonationAt: new Date(Date.now() - 140 * 86400_000) },
+  });
+  const govs = ['بغداد', 'بغداد', 'بغداد', 'بابل', 'البصرة', 'أربيل', 'الأنبار', 'النجف', 'نينوى'];
+  const crowd = [];
+  for (let i = 0; i < 48; i++) {
+    const phone = `+9647700001${String(i).padStart(3, '0')}`;
+    const u = await prisma.user.upsert({ where: { phone }, update: {}, create: { phone, fullNameAr: `متبرع تجريبي ${i + 1}` } });
+    crowd.push(u);
+    if (!(await prisma.bloodDonor.findUnique({ where: { userId: u.id } }))) {
+      await prisma.bloodDonor.create({
+        data: { userId: u.id, donorCode: donorCode(), bloodType: types[i % 8], sex: i % 3 === 0 ? 'FEMALE' : 'MALE', governorate: govs[i % govs.length], lastDonationAt: i % 5 === 0 ? new Date(Date.now() - 30 * 86400_000) : null },
+      });
+    }
+  }
+
+  // Open calls (long expiry so the trial stays populated), with some responders.
+  if (!(await prisma.bloodRequest.count({ where: { orgId: { in: orgs.map((o) => o.id) }, status: 'OPEN' } }))) {
+    const far = new Date(Date.now() + 30 * 86400_000);
+    const calls = [
+      { org: 2, bloodType: 'O-', units: 4, urgency: 'CRITICAL' as const, department: 'العمليات الجراحية', caseRef: 'CASE-4412', note: 'عملية قلب مفتوح طارئة', pledged: 1 },
+      { org: 0, bloodType: 'AB-', units: 3, urgency: 'CRITICAL' as const, department: 'مركز الثلاسيميا', caseRef: 'CASE-8820', note: 'أطفال مرضى الثلاسيميا بحاجة لنقل دم عاجل', pledged: 1 },
+      { org: 1, bloodType: 'B+', units: 3, urgency: 'CRITICAL' as const, department: 'الطوارئ والإنعاش', caseRef: 'CASE-1093', note: 'مصاب حادث سير', pledged: 2 },
+      { org: 3, bloodType: 'A-', units: 2, urgency: 'URGENT' as const, department: 'الأورام', caseRef: 'CASE-5521', note: 'مريض يتلقى العلاج الكيميائي', pledged: 0 },
+      { org: 5, bloodType: 'O+', units: 2, urgency: 'URGENT' as const, department: 'النسائية والتوليد', caseRef: 'CASE-3319', note: 'حالة ولادة قيصرية طارئة', pledged: 0 },
+      { org: 4, bloodType: 'A+', units: 5, urgency: 'SCHEDULED' as const, department: 'العمليات', caseRef: 'CASE-7710', note: 'عمليات مجدولة هذا الأسبوع', pledged: 1 },
+    ];
+    let k = 0;
+    for (const c of calls) {
+      const r = await prisma.bloodRequest.create({
+        data: { orgId: orgs[c.org].id, createdById: staff.id, bloodType: c.bloodType, units: c.units, urgency: c.urgency, department: c.department, caseRef: c.caseRef, note: c.note, governorate: orgs[c.org].governorate, expiresAt: far },
+      });
+      for (let j = 0; j < c.pledged; j++) {
+        const compatible = crowd.filter((_, i) => canDonate(types[i % 8], c.bloodType));
+        const u = compatible[k++ % compatible.length];
+        await prisma.bloodPledge.create({ data: { requestId: r.id, donorUserId: u.id, passCode: `PASS-${7810 + k}`, status: j === 0 ? 'PLEDGED' : 'ARRIVED' } }).catch(() => undefined);
+      }
+    }
+    // A completed call with donations, so the network shows past impact.
+    const done = await prisma.bloodRequest.create({
+      data: { orgId: orgs[0].id, createdById: staff.id, bloodType: 'O+', units: 2, unitsSecured: 2, urgency: 'URGENT', department: 'الطوارئ', caseRef: 'CASE-1200', governorate: orgs[0].governorate, expiresAt: far, status: 'FULFILLED', closedAt: new Date() },
+    });
+    for (const u of crowd.filter((_, i) => canDonate(types[i % 8], 'O+')).slice(0, 2)) await prisma.bloodPledge.create({ data: { requestId: done.id, donorUserId: u.id, passCode: `PASS-${Math.floor(1000 + Math.random() * 8999)}`, status: 'DONATED' } });
   }
 }

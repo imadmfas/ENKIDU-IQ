@@ -22,6 +22,8 @@ const personaInfo = <String, PersonaInfo>{
   'doctor': PersonaInfo('طبيب', 'Doctor', 'عيادة بواجهتين: الطبيب والسكرتير، لكلٍّ رمزه السري', 'One clinic, two sides: doctor and secretary, each with a PIN', Icons.medical_services_rounded, EnkColors.teal),
   'dentist': PersonaInfo('طبيب أسنان', 'Dentist', 'مخطط الأسنان التفاعلي، كراسي العيادة، خطط العلاج والأقساط', 'Interactive tooth chart, chairs, treatment plans and instalments', Icons.sentiment_satisfied_alt_rounded, Color(0xFF00897B), tooth: true),
   'pharmacist': PersonaInfo('صيدلية', 'Pharmacy', 'استلام الوصفات الإلكترونية وصرفها', 'Receive and dispense e-prescriptions', Icons.local_pharmacy_rounded, Color(0xFF2E7D32)),
+  'donor': PersonaInfo('متبرع بالدم', 'Blood donor', 'نداءات الاستغاثة القريبة، بطاقة المتبرع، وأنا جاهز للتبرع', 'Nearby emergency calls, donor card, pledge to donate', Icons.bloodtype_rounded, Color(0xFFC62828)),
+  'bloodbank': PersonaInfo('مصرف الدم والمستشفى', 'Blood bank staff', 'إطلاق نداء عاجل، المستجيبون، ومخزون الفصائل', 'Launch calls, responders, stock per type', Icons.local_hospital_rounded, Color(0xFF8E1B1B)),
   'receptionist': PersonaInfo('استقبال العيادة', 'Clinic reception', 'الحجوزات والطابور والمراجعون بدون حجز، بلا ملفات طبية', 'Bookings, queue and walk-ins — no medical records', Icons.event_available_rounded, Color(0xFF6D4CC2)),
   'labTech': PersonaInfo('مختبر وأشعة', 'Lab & imaging', 'إرفاق نتائج التحاليل والصور بسجل المريض', 'Attach results and images to the record', Icons.biotech_rounded, Color(0xFF0277BD)),
   'partner2': PersonaInfo('إدارة المنصة', 'Platform admin', 'توثيق الأطباء والمنشآت والإحصاءات', 'Verify doctors and organisations, statistics', Icons.admin_panel_settings_rounded, EnkColors.lapis),
@@ -119,6 +121,31 @@ class _LandingScreenState extends State<LandingScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 26, 20, 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // Blood bank: open to everyone, the widest door into the app.
+                  InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: entering != null ? null : () => _enter(demoPersonas.firstWhere((p) => p.id == 'donor')),
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: const LinearGradient(colors: [Color(0xFFC62828), Color(0xFF8E1B1B)], begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd),
+                      ),
+                      child: Row(children: [
+                        Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.bloodtype_rounded, color: Colors.white, size: 34)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(tr(context, 'بنك الدم — نداءات استغاثة حيّة', 'Blood bank — live emergency calls'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 2),
+                            Text(tr(context, 'المستشفيات تطلب، والمتبرع المتوافق القريب يصله النداء فورًا. تبرعك قد ينقذ ثلاث أرواح.', 'Hospitals call, nearby compatible donors are alerted at once.'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                          ]),
+                        ),
+                        if (entering == 'donor') const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) else const Icon(Icons.chevron_right, color: Colors.white),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
                   Text(tr(context, 'جرّب التطبيق الآن', 'Try it now'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(tr(context, 'اختر الدور الذي تريد تجربته، وتستطيع التبديل بين الأدوار في أي وقت.', 'Pick a role to explore. You can switch roles at any time.'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),

@@ -92,6 +92,7 @@ enum OrgType {
   LABORATORY
   RADIOLOGY
   HOSPITAL
+  BLOOD_BANK
 }
 
 enum VerificationStatus {
@@ -1007,4 +1008,97 @@ model DentalExam {
 
   @@index([patientId, createdAt])
   @@map("dental_exams")
+}
+
+// ───────────────────────────── Blood bank network ─────────────────────────────
+
+/// A volunteer donor. Health self-checks stay on the device; only what matching needs is kept.
+model BloodDonor {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @unique @map("user_id") @db.Uuid
+  donorCode            String    @unique @map("donor_code")
+  bloodType            String    @map("blood_type")
+  sex                  String // MALE | FEMALE (sets the rest interval: 90 / 120 days)
+  governorate          String
+  city                 String?
+  lastDonationAt       DateTime? @map("last_donation_at") @db.Date
+  available            Boolean   @default(true)
+  notifyCompatibleOnly Boolean   @default(true) @map("notify_compatible_only")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([governorate, bloodType, available])
+  @@map("blood_donors")
+}
+
+enum BloodUrgency {
+  CRITICAL
+  URGENT
+  SCHEDULED
+}
+
+enum BloodRequestStatus {
+  OPEN
+  FULFILLED
+  CANCELLED
+  EXPIRED
+}
+
+/// An emergency call from a hospital or blood bank. Carries no patient identity.
+model BloodRequest {
+  id           String             @id @default(uuid()) @db.Uuid
+  orgId        String             @map("org_id") @db.Uuid
+  createdById  String             @map("created_by_id") @db.Uuid
+  bloodType    String             @map("blood_type")
+  units        Int
+  unitsSecured Int                @default(0) @map("units_secured")
+  urgency      BloodUrgency
+  department   String?
+  caseRef      String?            @map("case_ref")
+  note         String?
+  governorate  String
+  status       BloodRequestStatus @default(OPEN)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt    DateTime           @map("expires_at") @db.Timestamptz
+  closedAt     DateTime?          @map("closed_at") @db.Timestamptz
+
+  pledges BloodPledge[]
+
+  @@index([status, governorate, createdAt])
+  @@index([orgId, createdAt])
+  @@map("blood_requests")
+}
+
+enum BloodPledgeStatus {
+  PLEDGED
+  ARRIVED
+  DONATED
+  CANCELLED
+}
+
+model BloodPledge {
+  id          String            @id @default(uuid()) @db.Uuid
+  requestId   String            @map("request_id") @db.Uuid
+  request     BloodRequest      @relation(fields: [requestId], references: [id])
+  donorUserId String            @map("donor_user_id") @db.Uuid
+  passCode    String            @map("pass_code")
+  status      BloodPledgeStatus @default(PLEDGED)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([requestId, donorUserId])
+  @@index([donorUserId, createdAt])
+  @@map("blood_pledges")
+}
+
+/// Units on the shelf per blood type at a bank or hospital.
+model BloodInventory {
+  orgId       String   @map("org_id") @db.Uuid
+  bloodType   String   @map("blood_type")
+  units       Int      @default(0)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@id([orgId, bloodType])
+  @@map("blood_inventory")
 }

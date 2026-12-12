@@ -5,6 +5,7 @@ import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../admin/admin_workspace.dart';
 import '../common/notifications_screen.dart';
+import '../blood/blood_workspace.dart';
 import '../doctor/doctor_workspace.dart';
 import '../finance/finance_workspace.dart';
 import '../home/landing_screen.dart';
@@ -22,6 +23,7 @@ class HomeShell extends StatelessWidget {
         Workspace.patient => tr(c, 'صحتي', 'My health'),
         Workspace.doctor => tr(c, 'عيادتي', 'My practice'),
         Workspace.dentist => tr(c, 'عيادة الأسنان', 'Dental clinic'),
+        Workspace.blood => tr(c, 'بنك الدم', 'Blood bank'),
         Workspace.frontDesk => tr(c, 'الاستقبال', 'Front desk'),
         Workspace.pharmacy => tr(c, 'الصيدلية', 'Pharmacy'),
         Workspace.lab => tr(c, 'المختبر والأشعة', 'Lab & imaging'),
@@ -34,6 +36,7 @@ class HomeShell extends StatelessWidget {
         Workspace.patient => Icons.favorite_outline,
         Workspace.doctor => Icons.medical_services_outlined,
         Workspace.dentist => Icons.sentiment_satisfied_alt_outlined,
+        Workspace.blood => Icons.bloodtype_outlined,
         Workspace.frontDesk => Icons.event_available_outlined,
         Workspace.pharmacy => Icons.local_pharmacy_outlined,
         Workspace.lab => Icons.biotech_outlined,
@@ -50,6 +53,7 @@ class HomeShell extends StatelessWidget {
       Workspace.patient => const PatientWorkspace(),
       Workspace.doctor => const DoctorWorkspace(),
       Workspace.dentist => const DoctorWorkspace(dental: true),
+      Workspace.blood => const BloodWorkspace(),
       Workspace.frontDesk => const FrontDeskWorkspace(),
       Workspace.pharmacy => const PharmacyWorkspace(),
       Workspace.lab => const LabWorkspace(),

@@ -519,6 +519,52 @@ describe('QR sharing, revocation and emergency access', () => {
   });
 });
 
+describe('blood bank network', () => {
+  it('runs a call from launch to donation, with matching, rest intervals and stock', async () => {
+    const owner = await login(fakePhone(), 'مدير مصرف الدم');
+    const bank = await makeOrg(owner, 'BLOOD_BANK', 'مصرف دم تجريبي');
+    const orgInfo = ((await owner.get('/blood/my-orgs').expect(200)).body as { id: string; governorate: string }[]).find((o) => o.id === bank)!;
+    // Donors: compatible O- in the same governorate, incompatible A+, and one who donated recently.
+    const d1 = await login(fakePhone(), 'متبرع أول');
+    await d1.put('/blood/donor', { bloodType: 'O-', sex: 'MALE', governorate: orgInfo.governorate }).expect(200);
+    const d2 = await login(fakePhone(), 'متبرع ثانٍ');
+    await d2.put('/blood/donor', { bloodType: 'A+', sex: 'FEMALE', governorate: orgInfo.governorate }).expect(200);
+    const d3 = await login(fakePhone(), 'متبرع ثالث');
+    await d3.put('/blood/donor', { bloodType: 'O-', sex: 'MALE', governorate: orgInfo.governorate, lastDonationAt: new Date(Date.now() - 20 * 86400_000).toISOString() }).expect(200);
+    // A clinic cannot launch blood calls; an ordinary user cannot either.
+    await d1.post('/blood/requests', { orgId: bank, bloodType: 'O+', units: 2, urgency: 'CRITICAL' }).expect(403);
+    await docA.post('/blood/requests', { orgId: clinicX, bloodType: 'O+', units: 2, urgency: 'CRITICAL' }).expect(400);
+    const r = (await owner.post('/blood/requests', { orgId: bank, bloodType: 'O+', units: 2, urgency: 'CRITICAL', department: 'الطوارئ', caseRef: 'CASE-4412' }).expect(201)).body;
+    expect(r.alerted).toBe(1); // only d1: compatible and rested
+    const seen = (await d1.get('/blood/requests?compatible=1').expect(200)).body as { id: string; compatibleWithMe: boolean; caseRef: string }[];
+    const mine = seen.find((x) => x.id === r.id)!;
+    expect(mine.compatibleWithMe).toBe(true);
+    expect(mine.caseRef).not.toBe('CASE-4412'); // masked for the public
+    await d2.post(`/blood/requests/${r.id}/pledge`).expect(422); // A+ cannot give to O+
+    const rest = (await d3.post(`/blood/requests/${r.id}/pledge`).expect(422)).body;
+    expect(rest.code).toBe('REST_INTERVAL');
+    const p = (await d1.post(`/blood/requests/${r.id}/pledge`).expect(201)).body;
+    expect(p.passCode).toMatch(/^PASS-/);
+    // The bank sees the responder with a phone number; other donors cannot read the list.
+    const list = (await owner.get(`/blood/requests/${r.id}/pledges`).expect(200)).body;
+    expect(list[0].phone).toMatch(/^\+964/);
+    await d2.get(`/blood/requests/${r.id}/pledges`).expect(404);
+    await owner.patch(`/blood/pledges/${p.id}`, { status: 'DONATED' }).expect(200);
+    const card = (await d1.get('/blood/donor').expect(200)).body;
+    expect(card.donor.eligibleNow).toBe(false);
+    expect(card.donor.donations).toBe(1);
+    // Stock
+    await owner.put(`/blood/inventory/${bank}`, { bloodType: 'O-', units: 6 }).expect(200);
+    const st = (await owner.put(`/blood/inventory/${bank}`, { bloodType: 'O-', delta: -10 }).expect(200)).body;
+    expect(st.units).toBe(0);
+    await d1.put(`/blood/inventory/${bank}`, { bloodType: 'O-', units: 99 }).expect(403);
+    const banks = (await d1.get('/blood/banks').expect(200)).body as { id: string; low: string[] }[];
+    expect(banks.find((b) => b.id === bank)!.low).toContain('O-');
+    const ov = (await d1.get('/blood/overview').expect(200)).body;
+    expect(ov.openCalls).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('secure messaging', () => {
   it('patient ↔ treating doctor only; bodies encrypted; admins cannot read', async () => {
     const conv = (await pat1.post('/conversations', { userId: docAId }).expect(201)).body;

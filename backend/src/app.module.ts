@@ -12,6 +12,7 @@ import { AuthGuard } from './auth/auth.guard';
 import { AuthService } from './auth/auth.service';
 import { ClinicController } from './clinic/clinic.controller';
 import { DeskController } from './clinic/desk.controller';
+import { BloodController } from './blood/blood.controller';
 import { DentalController } from './dental/dental.controller';
 import { ConsoleOtpSender, OtpSender, WhatsAppOtpSender } from './auth/otp-sender';
 import { loadConfig } from './common/config';
@@ -51,6 +52,7 @@ import { UsersController } from './users/users.controller';
     AppointmentsController,
     ClinicController,
     DeskController,
+    BloodController,
     DentalController,
     EncountersController,
     PrescriptionsController,

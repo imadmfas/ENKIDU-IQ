@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../blood/blood_workspace.dart';
 import '../common/chat.dart';
 import '../common/record_views.dart';
 import 'booking.dart';
@@ -115,6 +116,7 @@ class _Home extends StatelessWidget {
             _Service(Icons.family_restroom_rounded, const Color(0xFF6D4CC2), tr(context, 'أسرتي', 'Family'), () => _open(context, const DependentsScreen())),
             _Service(Icons.visibility_rounded, EnkColors.lapis, tr(context, 'من اطّلع على سجلي', 'Access log'), () => _open(context, PrivacyScreen(patientId: pid))),
             _Service(Icons.chat_rounded, EnkColors.gold, tr(context, 'راسل طبيبك', 'Message doctor'), () => context.findAncestorStateOfType<_PatientWorkspaceState>()?.goTo(3)),
+            _Service(Icons.bloodtype_rounded, const Color(0xFFC62828), tr(context, 'بنك الدم', 'Blood bank'), () => openBloodBank(context)),
           ]),
 
           // Current medicines

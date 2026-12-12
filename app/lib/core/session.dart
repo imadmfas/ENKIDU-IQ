@@ -8,7 +8,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'api.dart';
 
-enum Workspace { patient, doctor, dentist, frontDesk, pharmacy, lab, orgAdmin, platformAdmin, finance }
+enum Workspace { patient, doctor, dentist, frontDesk, pharmacy, lab, orgAdmin, platformAdmin, finance, blood }
 
 /// Trial personas (staging only). Each maps to a synthetic demo account on the server.
 class Persona {
@@ -24,6 +24,8 @@ const demoPersonas = [
   Persona('pharmacist', Workspace.pharmacy),
   Persona('receptionist', Workspace.frontDesk),
   Persona('labTech', Workspace.lab),
+  Persona('donor', Workspace.blood),
+  Persona('bloodbank', Workspace.blood),
   Persona('partner2', Workspace.platformAdmin),
   Persona('partner1', Workspace.finance),
 ];
@@ -162,7 +164,9 @@ class Session extends ChangeNotifier {
     if (platformRoles.any((r) => ['PLATFORM_OWNER', 'SUPER_ADMIN', 'SUPPORT', 'AUDITOR', 'TECH_ADMIN'].contains(r))) w.add(Workspace.platformAdmin);
     if (isPartner || platformRoles.contains('FINANCE_ADMIN')) w.add(Workspace.finance);
     // "My health" for people with a record, and for everyone who has nothing else yet.
-    if (patient != null || w.isEmpty || !demoMode) w.insert(0, Workspace.patient);
+    if (patient != null || (w.isEmpty && persona != 'donor' && persona != 'bloodbank') || !demoMode) w.insert(0, Workspace.patient);
+    // The blood bank network is open to everyone.
+    w.add(Workspace.blood);
     return w;
   }
 
