@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'api.dart';
@@ -29,6 +32,99 @@ const demoPersonas = [
 class Session extends ChangeNotifier {
   Session(this.api) {
     api.onSessionExpired = signOut;
+    api.onPinRequired = _onPinRequired;
+    _lifecycle = AppLifecycleListener(onResume: _onResume, onHide: () => _hiddenAt = DateTime.now());
+  }
+
+  // ───────────── clinic gate (PIN per person on a shared clinic device) ─────────────
+
+  /// The clinic is locked: only the gate is shown until someone enters their PIN.
+  bool locked = false;
+  /// Showing the sign-in screen to add another clinic account to this device.
+  bool addingAccount = false;
+  /// Minutes of inactivity before the clinic locks itself (0 = never).
+  int autoLockMinutes = 5;
+  Timer? _idle;
+  DateTime? _hiddenAt;
+  // ignore: unused_field
+  late final AppLifecycleListener _lifecycle;
+
+  static const demoPins = {'doctor': '1234', 'dentist': '1234', 'secretary': '0000'};
+
+  bool get pinSet => me?['pinSet'] == true;
+
+  /// Accounts of this clinic device for the gate (doctor first).
+  List<MapEntry<String, Map<String, dynamic>>> get gateAccounts {
+    const order = {'doctor': 0, 'dentist': 0, 'secretary': 1, 'other': 2};
+    return api.accounts.entries.toList()..sort((a, b) => (order[a.value['kind']] ?? 3).compareTo(order[b.value['kind']] ?? 3));
+  }
+
+  void _onPinRequired() {
+    if (locked) return;
+    locked = true;
+    _idle?.cancel();
+    _socket?.dispose();
+    _socket = null;
+    notifyListeners();
+  }
+
+  void _onResume() {
+    if (_hiddenAt != null && pinSet && autoLockMinutes > 0 && DateTime.now().difference(_hiddenAt!).inMinutes >= autoLockMinutes) lockNow();
+    _hiddenAt = null;
+  }
+
+  /// Called on every touch while the clinic is open.
+  void touch() {
+    if (!pinSet || locked || autoLockMinutes <= 0) return;
+    _idle?.cancel();
+    _idle = Timer(Duration(minutes: autoLockMinutes), lockNow);
+  }
+
+  Future<void> setAutoLock(int minutes) async {
+    autoLockMinutes = minutes;
+    await api.writePref('autolock', '$minutes');
+    touch();
+    notifyListeners();
+  }
+
+  Future<void> lockNow() async {
+    if (!pinSet || locked) return;
+    await api.lock();
+    _onPinRequired();
+  }
+
+  /// Open the clinic as one of this device's accounts.
+  Future<void> unlock(String userId, String pin) async {
+    await api.useAccount(userId);
+    await api.pinUnlock(pin);
+    locked = false;
+    current = null;
+    await refreshMe();
+    touch();
+  }
+
+  void startAddAccount() {
+    api.detachActive();
+    addingAccount = true;
+    notifyListeners();
+  }
+
+  void cancelAddAccount() {
+    addingAccount = false;
+    notifyListeners();
+  }
+
+  /// Remove a clinic account from this device (it must sign in again with its phone).
+  Future<void> forgetDeviceAccount(String userId) async {
+    await api.removeAccount(userId);
+    if (api.accounts.isEmpty) locked = false;
+    notifyListeners();
+  }
+
+  String _kindOf() {
+    if (doctor != null) return isDentist ? 'dentist' : 'doctor';
+    if (orgsWithRoles(['RECEPTIONIST', 'NURSE']).isNotEmpty) return 'secretary';
+    return 'other';
   }
 
   final Api api;
@@ -76,12 +172,21 @@ class Session extends ChangeNotifier {
       demoMode = ref['demoOpenAccess'] == true;
     } catch (_) {}
     await api.restore();
+    autoLockMinutes = int.tryParse(await api.readPref('autolock') ?? '') ?? 5;
     if (api.hasSession) {
       try {
         await refreshMe();
+      } on ApiException catch (e) {
+        if (e.code == 'PIN_REQUIRED') {
+          locked = true;
+        } else {
+          await api.clear();
+        }
       } catch (_) {
         await api.clear();
       }
+    } else if (api.accounts.isNotEmpty) {
+      locked = true;
     }
     loading = false;
     notifyListeners();
@@ -89,6 +194,8 @@ class Session extends ChangeNotifier {
 
   Future<void> refreshMe() async {
     me = await api.get('/me') as Map<String, dynamic>;
+    addingAccount = false;
+    if (pinSet) await api.rememberAccount(userId: me!['id'] as String, name: name, kind: _kindOf());
     final ws = workspaces;
     if (current == null || !ws.contains(current)) {
       // Professionals land in their work area; everyone else in "My health".
@@ -102,9 +209,25 @@ class Session extends ChangeNotifier {
   /// One tap into the trial as a persona; switching personas replaces the session.
   Future<void> enterDemo(Persona p) async {
     if (signedIn) await _dropSession();
+    await api.forgetAccounts();
     final tokens = await api.post('/auth/demo', {'persona': p.id}) as Map<String, dynamic>;
     persona = p.id;
     current = p.workspace;
+    if (tokens['pinRequired'] == true) {
+      // A clinic persona opens on the clinic gate, with the doctor and the secretary side by side.
+      final companion = p.id == 'receptionist' ? 'doctor' : 'receptionist';
+      try {
+        final c = await api.post('/auth/demo', {'persona': companion}) as Map<String, dynamic>;
+        await api.saveSession(c);
+        await api.rememberAccount(userId: (c['user'] as Map)['id'] as String, name: '${(c['user'] as Map)['fullNameAr']}', kind: companion == 'receptionist' ? 'secretary' : 'doctor');
+      } catch (_) {}
+      api.detachActive();
+      await api.saveSession(tokens);
+      await api.rememberAccount(userId: (tokens['user'] as Map)['id'] as String, name: '${(tokens['user'] as Map)['fullNameAr']}', kind: switch (p.id) { 'receptionist' => 'secretary', 'dentist' => 'dentist', _ => 'doctor' });
+      locked = true;
+      notifyListeners();
+      return;
+    }
     await completeLogin(tokens);
     if (workspaces.contains(p.workspace)) current = p.workspace;
     notifyListeners();
@@ -122,6 +245,7 @@ class Session extends ChangeNotifier {
 
   Future<void> completeLogin(Map<String, dynamic> tokens) async {
     await api.saveSession(tokens);
+    locked = false;
     await refreshMe();
   }
 
@@ -142,8 +266,21 @@ class Session extends ChangeNotifier {
     _socket?.dispose();
     _socket = null;
     await api.clear();
+    if (demoMode) await api.forgetAccounts();
+    _idle?.cancel();
     me = null;
     current = null;
+    persona = null;
+    locked = demoMode ? false : api.accounts.isNotEmpty;
+    notifyListeners();
+  }
+
+  /// Leave the trial's clinic gate back to the persona page.
+  Future<void> leaveDemoClinic() async {
+    await api.forgetAccounts();
+    await api.clear();
+    me = null;
+    locked = false;
     persona = null;
     notifyListeners();
   }

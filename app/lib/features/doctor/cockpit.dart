@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../common/scan_input.dart';
 import '../dental/dental_chart.dart';
+import '../org/walk_in.dart';
 import 'medical_card.dart';
 import 'patient_chart.dart';
 
@@ -186,6 +187,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
       ]),
       Wrap(spacing: 8, runSpacing: 8, children: [
         FilledButton.icon(icon: const Icon(Icons.person_add_alt_1_rounded), label: Text(tr(context, 'ملف مريض جديد', 'New patient file')), onPressed: _newPatient),
+        FilledButton.tonalIcon(icon: const Icon(Icons.playlist_add_rounded), label: Text(tr(context, 'مراجع بدون حجز', 'Walk-in')), onPressed: _walkIn),
         FilledButton.tonalIcon(icon: const Icon(Icons.qr_code_scanner_rounded), label: Text(tr(context, 'فتح ملف بالرمز', 'Open by code')), onPressed: _openByCode),
         OutlinedButton.icon(icon: const Icon(Icons.event_note_rounded), label: Text(tr(context, 'تذكير جديد', 'New reminder')), onPressed: () => addAgendaItem(context, _load)),
       ]),
@@ -333,6 +335,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
       subtitle: [
         fmtTime(v['startsAt']),
         if (v['queueNumber'] != null) tr(context, 'دور ${v['queueNumber']}', 'No. ${v['queueNumber']}'),
+        if (v['walkIn'] == true) tr(context, 'بدون حجز', 'walk-in'),
         if (v['chair'] != null && v['status'] == 'IN_EXAM') tr(context, 'كرسي ${v['chair']}', 'Chair ${v['chair']}'),
         v['visitType'] == 'FOLLOW_UP' ? tr(context, 'مراجعة', 'Follow-up') : tr(context, 'كشف جديد', 'New visit'),
         if (fee != null) '${fmtIqd(fee)} ${v['paid'] == true ? '✓' : ''}',
@@ -353,6 +356,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
             PopupMenuItem(value: 'chart', child: Text(widget.dental ? tr(context, 'مخطط الأسنان', 'Dental chart') : tr(context, 'فتح الملف الطبي', 'Open chart'))),
             PopupMenuItem(value: 'card', child: Text(tr(context, 'البطاقة والباركود', 'Card & barcode'))),
             PopupMenuItem(value: 'pay', child: Text(tr(context, 'الكشفية والدفع', 'Fee & payment'))),
+            if (status == 'CHECKED_IN') PopupMenuItem(value: 'up', child: Text(tr(context, 'تقديم الدور', 'Move up'))),
             if (['BOOKED', 'CHECKED_IN'].contains(status)) PopupMenuItem(value: 'noshow', child: Text(tr(context, 'لم يحضر', 'No-show'))),
             if (['BOOKED', 'CHECKED_IN'].contains(status)) PopupMenuItem(value: 'wait', child: Text(tr(context, 'نقل إلى قائمة الانتظار', 'Move to wait-list'))),
             if (['BOOKED', 'CHECKED_IN', 'IN_EXAM'].contains(status)) PopupMenuItem(value: 'cancel', child: Text(tr(context, 'إلغاء الحجز', 'Cancel booking'))),
@@ -366,6 +370,8 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => MedicalCardScreen(patient: p)));
               case 'pay':
                 await _payment(v);
+              case 'up':
+                await _act('/appointments/${v['id']}/queue-move', {'direction': 'up'});
               case 'noshow':
                 await _act('/appointments/${v['id']}/no-show');
               case 'wait':
@@ -414,6 +420,16 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
     if (orgs.isEmpty) return toast(context, tr(context, 'أنشئ عيادتك أولًا من «منشأتي»', 'Create your clinic first'), error: true);
     await Navigator.push(context, MaterialPageRoute(builder: (_) => NewPatientFileScreen(orgId: orgs.first['id'] as String, dental: widget.dental)));
     await _load();
+  }
+
+  Future<void> _walkIn() async {
+    final orgs = session.orgsWithRoles(['DOCTOR', 'DENTIST']);
+    if (orgs.isEmpty) return toast(context, tr(context, 'أنشئ عيادتك أولًا من «منشأتي»', 'Create your clinic first'), error: true);
+    final r = await showWalkIn(context, orgId: orgs.first['id'] as String, doctorUserId: session.me?['id'] as String?);
+    if (r != null && mounted) {
+      toast(context, tr(context, 'أُضيف إلى صالة الانتظار — دوره ${r['queueNumber']}', 'Added — number ${r['queueNumber']}'));
+      await _load();
+    }
   }
 
   Future<void> _openByCode() async {

@@ -28,7 +28,7 @@ export const ClientIp = createParamDecorator((_: unknown, ctx: ExecutionContext)
  */
 export const Err = {
   bad: (code: string, message = code, extra: Record<string, unknown> = {}) => new BadRequestException({ code, message, ...extra }),
-  forbidden: (code = 'FORBIDDEN', message = code) => new ForbiddenException({ code, message }),
+  forbidden: (code = 'FORBIDDEN', message = code, extra: Record<string, unknown> = {}) => new ForbiddenException({ code, message, ...extra }),
   notFound: (code = 'NOT_FOUND', message = code) => new NotFoundException({ code, message }),
   conflict: (code: string, message = code, extra: Record<string, unknown> = {}) => new ConflictException({ code, message, ...extra }),
   unprocessable: (code: string, message = code, extra: Record<string, unknown> = {}) =>

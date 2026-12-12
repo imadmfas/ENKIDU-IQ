@@ -26,15 +26,17 @@ export class UsersController {
   @Get('me')
   async me(@CurrentUser() user: AuthUser) {
     const [u, patient, doctor, memberships, partner, dependents] = await Promise.all([
-      this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { id: true, phone: true, fullNameAr: true, fullNameEn: true, email: true, locale: true, platformRoles: true } }),
+      this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { id: true, phone: true, fullNameAr: true, fullNameEn: true, email: true, locale: true, platformRoles: true, pinHash: true } }),
       this.prisma.patient.findUnique({ where: { userId: user.id }, select: { id: true, enkiduId: true } }),
       this.prisma.doctorProfile.findUnique({ where: { userId: user.id }, select: { verificationStatus: true, specialty: true, kind: true, verificationNote: true } }),
       this.prisma.membership.findMany({ where: { userId: user.id, active: true }, include: { org: { select: { id: true, nameAr: true, type: true, status: true } } } }),
       this.prisma.partner.findUnique({ where: { userId: user.id }, select: { partyNumber: true } }),
       this.prisma.patientCaregiver.count({ where: { caregiverUserId: user.id, revokedAt: null } }),
     ]);
+    const { pinHash, ...rest } = u;
     return {
-      ...u,
+      ...rest,
+      pinSet: !!pinHash,
       patient,
       doctor,
       subscription: doctor ? await this.subs.current(user.id) : null,

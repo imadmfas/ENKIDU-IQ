@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import 'clinic_security.dart';
 import 'cockpit.dart';
 import 'doctor_workspace.dart';
 import 'patient_chart.dart';
@@ -433,6 +434,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
               ],
             ]),
           ),
+          ClinicSecuritySection(shareReason: settings['shareReasonWithStaff'] == true, onChanged: () => setState(() => k = UniqueKey())),
           const AvailabilityEditor(),
           Section(
             title: tr(context, 'عطل العيادة', 'Clinic closures'),

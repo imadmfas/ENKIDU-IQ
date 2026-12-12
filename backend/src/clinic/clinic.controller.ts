@@ -14,6 +14,7 @@ class SettingsDto {
   @IsOptional() @IsBoolean() autoAcceptBookings?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) consultationFeeIqd?: number;
   @IsOptional() @IsInt() @Min(1) @Max(20) chairs?: number;
+  @IsOptional() @IsBoolean() shareReasonWithStaff?: boolean;
 }
 class ClosureDto {
   @IsDateString() fromDate: string;
@@ -127,14 +128,14 @@ export class ClinicController {
   @Get('doctors/me/settings')
   async settings(@CurrentUser() user: AuthUser) {
     const p = await this.access.requireVerifiedClinician(user.id);
-    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd, chairs: p.chairs, kind: p.kind };
+    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd, chairs: p.chairs, kind: p.kind, shareReasonWithStaff: p.shareReasonWithStaff };
   }
 
   @Put('doctors/me/settings')
   async saveSettings(@CurrentUser() user: AuthUser, @Body() dto: SettingsDto) {
     await this.access.requireVerifiedClinician(user.id);
     const p = await this.prisma.doctorProfile.update({ where: { userId: user.id }, data: dto });
-    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd, chairs: p.chairs, kind: p.kind };
+    return { autoAcceptBookings: p.autoAcceptBookings, consultationFeeIqd: p.consultationFeeIqd, chairs: p.chairs, kind: p.kind, shareReasonWithStaff: p.shareReasonWithStaff };
   }
 
   @Get('doctors/me/closures')

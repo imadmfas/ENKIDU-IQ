@@ -303,6 +303,69 @@ describe('clinic cockpit', () => {
     expect(fin.treatmentRevenueIqd).toBeGreaterThanOrEqual(50000);
   });
 
+  it('clinic gate: PIN lock, unlock and lockout', async () => {
+    const anon = new Api(app);
+    const phone = fakePhone();
+    await anon.post('/auth/otp/request', { phone }).expect(200);
+    const code = ConsoleOtpSender.outbox.get(normalizeIraqiMobile(phone)!)!;
+    const s = (await anon.post('/auth/otp/verify', { phone, code, fullNameAr: 'مستخدم القفل' }).expect(200)).body;
+    const api = new Api(app, s.accessToken);
+    await api.post('/auth/pin', { pin: '1234' }).expect(400); // too weak
+    await api.post('/auth/pin', { pin: '2580' }).expect(200);
+    await api.post('/auth/pin', { pin: '1357' }).expect(403); // current PIN needed to change it
+    await api.get('/me').expect(200); // a fresh OTP sign-in counts as unlocked
+    await api.post('/auth/lock').expect(200);
+    const locked = await api.get('/me').expect(401);
+    expect(locked.body.code).toBe('PIN_REQUIRED');
+    expect((await anon.post('/auth/refresh', { refreshToken: s.refreshToken }).expect(401)).body.code).toBe('PIN_REQUIRED');
+    const wrong = (await anon.post('/auth/pin/unlock', { refreshToken: s.refreshToken, pin: '0000' }).expect(403)).body;
+    expect(wrong.code).toBe('PIN_WRONG');
+    expect(wrong.remaining).toBe(4);
+    const ok = (await anon.post('/auth/pin/unlock', { refreshToken: s.refreshToken, pin: '2580' }).expect(200)).body;
+    await new Api(app, ok.accessToken).get('/me').expect(200);
+    await anon.post('/auth/pin/unlock', { refreshToken: s.refreshToken, pin: '2580' }).expect(403); // rotated
+    for (let i = 0; i < 5; i++) await anon.post('/auth/pin/unlock', { refreshToken: ok.refreshToken, pin: '9999' }).expect(403);
+    expect((await anon.post('/auth/pin/unlock', { refreshToken: ok.refreshToken, pin: '2580' }).expect(403)).body.code).toBe('PIN_LOCKED');
+  });
+
+  it('reception: walk-ins, queue order and no access to records, reasons or money', async () => {
+    const docBId2 = docBId;
+    // Reception adds a walk-in for Dr B without a booking.
+    const w1 = (await recepY.post('/clinic/walk-in', { orgId: clinicY, doctorUserId: docBId2, patient: { firstNameAr: 'عباس', lastNameAr: 'جاسم', sex: 'MALE', ageYears: 50, phone: '07812345670' }, reason: 'متابعة نفسية' }).expect(201)).body;
+    expect(w1.status).toBe('CHECKED_IN');
+    expect(w1.walkIn).toBe(true);
+    expect(w1.reason).toBeNull();
+    const w2 = (await recepY.post('/clinic/walk-in', { orgId: clinicY, doctorUserId: docBId2, patient: { firstNameAr: 'هدى', lastNameAr: 'سالم', sex: 'FEMALE', ageYears: 31 } }).expect(201)).body;
+    expect(w2.queueNumber).toBe(w1.queueNumber + 1);
+    // Same phone again today while still waiting → already in the queue.
+    await recepY.post('/clinic/walk-in', { orgId: clinicY, doctorUserId: docBId2, patient: { firstNameAr: 'عباس', lastNameAr: 'جاسم', sex: 'MALE', ageYears: 50, phone: '07812345670' } }).expect(409);
+    // Reception reorders the waiting room.
+    const moved = (await recepY.post(`/appointments/${w2.id}/queue-move`, { direction: 'up' }).expect(200)).body;
+    expect(moved.queueNumber).toBe(w1.queueNumber);
+    // Reception cannot open the chart of the patient it registered.
+    await recepY.get(`/patients/${w1.patientId}`).expect(404);
+    await recepY.get(`/patients/${w1.patientId}/timeline`).expect(404);
+    // …nor see the reason the doctor wrote, nor the clinic's money.
+    const today = toBaghdad(new Date()).dateStr;
+    const day = (await recepY.get(`/orgs/${clinicY}/appointments?date=${today}`).expect(200)).body as { id: string; reason: string | null }[];
+    expect(day.find((a) => a.id === w1.id)!.reason).toBeNull();
+    await recepY.get(`/clinic/${clinicY}/finance`).expect(403);
+    await recepY.get('/clinic/board').expect(403);
+    // The doctor sees the reason and can work on the chart.
+    const docDay = (await docB.get(`/orgs/${clinicY}/appointments?date=${today}`).expect(200)).body as { id: string; reason: string | null }[];
+    expect(docDay.find((a) => a.id === w1.id)!.reason).toBe('متابعة نفسية');
+    await docB.get(`/patients/${w1.patientId}`).expect(200);
+    // Only the owner manages staff PINs and reads the access log.
+    const staff = (await docB.get(`/orgs/${clinicY}/staff`).expect(200)).body as { userId: string; roles: string[] }[];
+    const rec = staff.find((x) => x.roles.includes('RECEPTIONIST'))!;
+    await recepY.get(`/orgs/${clinicY}/staff`).expect(403);
+    await docB.put(`/orgs/${clinicY}/staff/${rec.userId}/pin`, { pin: '4826' }).expect(200);
+    expect((await recepY.get('/me').expect(401)).body.code).toBe('PIN_REQUIRED');
+    await docB.put(`/orgs/${clinicY}/staff/${docBId2}/pin`, { pin: '4826' }).expect(400);
+    const log = (await docB.get(`/orgs/${clinicY}/security-log`).expect(200)).body as { action: string }[];
+    expect(log.some((e) => e.action === 'STAFF_PIN_SET')).toBe(true);
+  });
+
   it('closures remove the day from booking', async () => {
     const c = (await docA.post('/doctors/me/closures', { fromDate: tomorrow.dateStr, toDate: tomorrow.dateStr, reason: 'مؤتمر' }).expect(201)).body;
     const slots = (await new Api(app).get(`/public/doctors/${docAId}/slots?orgId=${clinicX}&date=${tomorrow.dateStr}`)).body.slots;

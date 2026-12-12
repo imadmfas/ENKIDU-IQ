@@ -19,10 +19,10 @@ Widget personaGlyph(PersonaInfo i, double size) => i.tooth ? ToothIcon(size: siz
 
 const personaInfo = <String, PersonaInfo>{
   'patient': PersonaInfo('مريض', 'Patient', 'بطاقتك الصحية، مواعيدك، وصفاتك، وتذكير الدواء', 'Health card, appointments, prescriptions, reminders', Icons.favorite_rounded, Color(0xFFE2557A)),
-  'doctor': PersonaInfo('طبيب', 'Doctor', 'مواعيد اليوم، ملف المريض، التقرير الطبي والوصفة', 'Today’s list, charts, notes and prescriptions', Icons.medical_services_rounded, EnkColors.teal),
+  'doctor': PersonaInfo('طبيب', 'Doctor', 'عيادة بواجهتين: الطبيب والسكرتير، لكلٍّ رمزه السري', 'One clinic, two sides: doctor and secretary, each with a PIN', Icons.medical_services_rounded, EnkColors.teal),
   'dentist': PersonaInfo('طبيب أسنان', 'Dentist', 'مخطط الأسنان التفاعلي، كراسي العيادة، خطط العلاج والأقساط', 'Interactive tooth chart, chairs, treatment plans and instalments', Icons.sentiment_satisfied_alt_rounded, Color(0xFF00897B), tooth: true),
   'pharmacist': PersonaInfo('صيدلية', 'Pharmacy', 'استلام الوصفات الإلكترونية وصرفها', 'Receive and dispense e-prescriptions', Icons.local_pharmacy_rounded, Color(0xFF2E7D32)),
-  'receptionist': PersonaInfo('استقبال العيادة', 'Clinic reception', 'تسجيل المراجعين والحجز وطابور الانتظار', 'Register walk-ins, book, manage the queue', Icons.event_available_rounded, Color(0xFF6D4CC2)),
+  'receptionist': PersonaInfo('استقبال العيادة', 'Clinic reception', 'الحجوزات والطابور والمراجعون بدون حجز، بلا ملفات طبية', 'Bookings, queue and walk-ins — no medical records', Icons.event_available_rounded, Color(0xFF6D4CC2)),
   'labTech': PersonaInfo('مختبر وأشعة', 'Lab & imaging', 'إرفاق نتائج التحاليل والصور بسجل المريض', 'Attach results and images to the record', Icons.biotech_rounded, Color(0xFF0277BD)),
   'partner2': PersonaInfo('إدارة المنصة', 'Platform admin', 'توثيق الأطباء والمنشآت والإحصاءات', 'Verify doctors and organisations, statistics', Icons.admin_panel_settings_rounded, EnkColors.lapis),
   'partner1': PersonaInfo('لوحة الشريكين', 'Partners board', 'الإيرادات والتسويات والقرارات المشتركة', 'Revenue, settlements and joint decisions', Icons.account_balance_rounded, EnkColors.gold),

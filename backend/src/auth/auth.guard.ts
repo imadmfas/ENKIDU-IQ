@@ -43,6 +43,7 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException({ code: 'SESSION_INVALID' });
     }
     if (session.user.status !== 'ACTIVE') throw new UnauthorizedException({ code: 'ACCOUNT_SUSPENDED' });
+    if (session.user.pinHash && !pinUnlocked(session.pinUnlockedAt)) throw new UnauthorizedException({ code: 'PIN_REQUIRED' });
     return {
       id: session.user.id,
       sessionId: session.id,
@@ -51,4 +52,10 @@ export class AuthGuard implements CanActivate {
       fullNameAr: session.user.fullNameAr,
     };
   }
+}
+
+/** A PIN unlock holds for a working day; inactivity locks are applied by the client calling /auth/lock. */
+export const PIN_UNLOCK_TTL_MS = 12 * 3600_000;
+export function pinUnlocked(at: Date | null | undefined): boolean {
+  return !!at && Date.now() - at.getTime() < PIN_UNLOCK_TTL_MS;
 }

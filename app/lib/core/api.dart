@@ -31,24 +31,115 @@ class Api {
   String? _refresh;
   Future<bool>? _refreshing;
   VoidCallback? onSessionExpired;
+  /// The server says this session needs the clinic PIN before anything else.
+  VoidCallback? onPinRequired;
+
+  /// Clinic accounts kept on this device (e.g. the doctor and the secretary sharing one tablet).
+  /// Each is protected server-side by its own PIN; tokens alone open nothing once locked.
+  final Map<String, Map<String, dynamic>> accounts = {};
+  String? activeUserId;
 
   String? get accessToken => _access;
   bool get hasSession => _refresh != null;
 
   Future<void> restore() async {
     _refresh = await _storage.read(key: 'enk_refresh');
+    activeUserId = await _storage.read(key: 'enk_active');
+    try {
+      final raw = await _storage.read(key: 'enk_accounts');
+      if (raw != null) {
+        for (final e in (jsonDecode(raw) as Map<String, dynamic>).entries) {
+          accounts[e.key] = (e.value as Map).cast<String, dynamic>();
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistAccounts() async {
+    await _storage.write(key: 'enk_accounts', value: jsonEncode(accounts));
+    if (activeUserId != null) await _storage.write(key: 'enk_active', value: activeUserId);
   }
 
   Future<void> saveSession(Map<String, dynamic> s) async {
     _access = s['accessToken'] as String?;
     _refresh = s['refreshToken'] as String?;
     await _storage.write(key: 'enk_refresh', value: _refresh);
+    if (activeUserId != null && accounts.containsKey(activeUserId)) {
+      accounts[activeUserId!]!['refresh'] = _refresh;
+      await _persistAccounts();
+    }
+  }
+
+  /// Keep the current session as a clinic account on this device.
+  Future<void> rememberAccount({required String userId, required String name, required String kind}) async {
+    activeUserId = userId;
+    accounts[userId] = {'name': name, 'kind': kind, 'refresh': _refresh};
+    await _persistAccounts();
+  }
+
+  Future<void> useAccount(String userId) async {
+    final a = accounts[userId];
+    if (a == null) return;
+    activeUserId = userId;
+    _access = null;
+    _refresh = a['refresh'] as String?;
+    await _storage.write(key: 'enk_refresh', value: _refresh);
+    await _persistAccounts();
+  }
+
+  /// Opens the active account with its PIN.
+  Future<void> pinUnlock(String pin) async {
+    final res = await _http.post(_uri('/auth/pin/unlock'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'refreshToken': _refresh, 'pin': pin}));
+    final data = _decode(res) as Map<String, dynamic>;
+    await saveSession(data);
+  }
+
+  /// Locks the active session on the server; the refresh token stays but opens nothing without the PIN.
+  Future<void> lock() async {
+    try {
+      if (_access != null) await post('/auth/lock');
+    } catch (_) {}
+    _access = null;
+  }
+
+  Future<String?> readPref(String k) => _storage.read(key: 'enk_pref_$k');
+  Future<void> writePref(String k, String v) => _storage.write(key: 'enk_pref_$k', value: v);
+
+  /// Start a fresh sign-in without touching the saved clinic accounts.
+  void detachActive() {
+    activeUserId = null;
+    _access = null;
+    _refresh = null;
+  }
+
+  Future<void> removeAccount(String userId) async {
+    accounts.remove(userId);
+    if (activeUserId == userId) {
+      activeUserId = null;
+      _access = null;
+      _refresh = null;
+      await _storage.delete(key: 'enk_refresh');
+      await _storage.delete(key: 'enk_active');
+    }
+    await _storage.write(key: 'enk_accounts', value: jsonEncode(accounts));
+  }
+
+  Future<void> forgetAccounts() async {
+    accounts.clear();
+    activeUserId = null;
+    await _storage.delete(key: 'enk_accounts');
+    await _storage.delete(key: 'enk_active');
   }
 
   Future<void> clear() async {
     _access = null;
     _refresh = null;
     await _storage.delete(key: 'enk_refresh');
+    if (activeUserId != null) {
+      accounts.remove(activeUserId);
+      activeUserId = null;
+      await _persistAccounts();
+    }
   }
 
   static String newKey() {
@@ -65,7 +156,10 @@ class Api {
   Future<dynamic> delete(String path) => _send('DELETE', path);
 
   Future<dynamic> _send(String method, String path, {Object? body, Map<String, String>? query, bool retried = false}) async {
-    if (_access == null && _refresh != null && !retried) await _doRefresh();
+    if (_access == null && _refresh != null && !retried) {
+      await _doRefresh();
+      if (_pinBlocked) throw ApiException(401, 'PIN_REQUIRED');
+    }
     final req = http.Request(method, _uri(path, query));
     req.headers['Accept'] = 'application/json';
     if (_access != null) req.headers['Authorization'] = 'Bearer $_access';
@@ -79,8 +173,14 @@ class Api {
     } catch (_) {
       throw ApiException(0, 'NETWORK');
     }
+    if (res.statusCode == 401 && _isPinRequired(res)) {
+      _access = null;
+      onPinRequired?.call();
+      throw ApiException(401, 'PIN_REQUIRED');
+    }
     if (res.statusCode == 401 && !retried && _refresh != null) {
       if (await _doRefresh()) return _send(method, path, body: body, query: query, retried: true);
+      if (_pinBlocked) throw ApiException(401, 'PIN_REQUIRED');
       onSessionExpired?.call();
     }
     return _decode(res);
@@ -105,6 +205,11 @@ class Api {
     return _refreshing ??= () async {
       try {
         final res = await _http.post(_uri('/auth/refresh'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'refreshToken': _refresh}));
+        _pinBlocked = res.statusCode == 401 && _isPinRequired(res);
+        if (_pinBlocked) {
+          onPinRequired?.call();
+          return false;
+        }
         if (res.statusCode != 200) {
           await clear();
           return false;
@@ -117,6 +222,16 @@ class Api {
         _refreshing = null;
       }
     }();
+  }
+
+  bool _pinBlocked = false;
+
+  bool _isPinRequired(http.Response res) {
+    try {
+      return (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['code'] == 'PIN_REQUIRED';
+    } catch (_) {
+      return false;
+    }
   }
 
   dynamic _decode(http.Response res) {

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiTags } from '@nestjs/swagger';
 import { AllergySeverity, Sex } from '@prisma/client';
 import { ValidateIf, ArrayMaxSize, IsArray, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
-import { AccessService } from '../access/access.service';
+import { CLINICIAN_ROLES, AccessService } from '../access/access.service';
 import { AuditService } from '../audit/audit.service';
 import { CryptoService } from '../common/crypto.service';
 import { AuthUser, ClientIp, CurrentUser, Err, pageParams } from '../common/http';
@@ -288,7 +288,9 @@ export class PatientsController {
     const sameName = birth.birthDateEstimated ? [] : [{ firstNameAr: dto.firstNameAr, lastNameAr: dto.lastNameAr, birthDate: birth.birthDate }];
     const dup = phone || sameName.length ? await this.prisma.patient.count({ where: { mergedIntoId: null, OR: [...(phone ? [{ phone }] : []), ...sameName] } }) : 0;
     const p = await this.createWithUniqueId({ ...pickDemographics(dto), ...birth, phone, createdById: user.id });
-    await this.access.grant({ patientId: p.id, granteeUserId: user.id, orgId: dto.orgId, source: 'REGISTRATION', hours: REGISTRATION_GRANT_HOURS });
+    // Reception registers and books patients but does not read their records.
+    const clinician = await this.access.hasOrgRole(user.id, dto.orgId, [...CLINICIAN_ROLES]);
+    await this.access.grant({ patientId: p.id, granteeUserId: user.id, orgId: dto.orgId, source: 'REGISTRATION', hours: REGISTRATION_GRANT_HOURS, scope: clinician ? 'CLINICAL' : 'FRONT_DESK' });
     await this.audit.record({ actorUserId: user.id, action: 'PATIENT_CREATE_STAFF', resourceType: 'patient', resourceId: p.id, patientId: p.id, orgId: dto.orgId, meta: { possibleDuplicate: dup > 0 } });
     return { ...p, possibleDuplicate: dup > 0 };
   }

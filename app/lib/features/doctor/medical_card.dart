@@ -35,22 +35,32 @@ class _NewPatientFileScreenState extends State<NewPatientFileScreen> {
       return;
     }
     setState(() => busy = true);
-    final r = await guard(context, () => apiOf(context).post('/patients', {
+    // The file is opened as a walk-in visit already with the doctor, so the visit,
+    // its fee and the queue all stay in the clinic's day.
+    final r = await guard(context, () => apiOf(context).post('/clinic/walk-in', {
           'orgId': widget.orgId,
-          'firstNameAr': first.text.trim(),
-          'lastNameAr': last.text.trim(),
-          'sex': sex,
-          'ageYears': a,
-          if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
+          'startNow': true,
+          'visitType': 'NEW',
+          'patient': {
+            'firstNameAr': first.text.trim(),
+            'lastNameAr': last.text.trim(),
+            'sex': sex,
+            'ageYears': a,
+            if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
+          },
         }));
     if (!mounted) return;
     setState(() => busy = false);
     if (r == null) return;
-    final p = (r as Map).cast<String, dynamic>();
-    if (p['possibleDuplicate'] == true) toast(context, tr(context, 'قد يكون للمريض ملف سابق بهذا الهاتف؛ يمكن ربطه برمز QR الخاص به.', 'This phone may already have a file.'));
+    final v = (r as Map).cast<String, dynamic>();
+    if (v['newFile'] == false) toast(context, tr(context, 'لهذا الهاتف ملف سابق في عيادتك؛ فُتح الملف نفسه.', 'Existing file for this phone was opened.'));
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => widget.dental ? DentalChartScreen(patientId: p['id'] as String, newPatient: true) : PrescriptionComposer(patientId: p['id'] as String, orgId: widget.orgId, newPatient: true)),
+      MaterialPageRoute(
+        builder: (_) => widget.dental
+            ? DentalChartScreen(patientId: v['patientId'] as String, appointment: v, newPatient: v['newFile'] == true)
+            : PrescriptionComposer(patientId: v['patientId'] as String, orgId: widget.orgId, newPatient: v['newFile'] == true, dental: false),
+      ),
     );
   }
 

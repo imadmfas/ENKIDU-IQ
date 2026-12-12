@@ -158,7 +158,17 @@ export class AppointmentsController {
       orderBy: [{ startsAt: 'asc' }],
     });
     const doctors = await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.doctorUserId) } }, select: { id: true, fullNameAr: true } });
-    return rows.map((r) => ({ ...r, doctorName: doctors.find((d) => d.id === r.doctorUserId)?.fullNameAr }));
+    // Reception sees who is coming and when, never why, unless the doctor chose to share visit reasons.
+    const clinician = await this.access.hasOrgRole(user.id, orgId, [...CLINICIAN_ROLES]);
+    const sharing = clinician
+      ? null
+      : new Set((await this.prisma.doctorProfile.findMany({ where: { userId: { in: rows.map((r) => r.doctorUserId) }, shareReasonWithStaff: true }, select: { userId: true } })).map((d) => d.userId));
+    return rows.map((r) => ({
+      ...r,
+      reason: clinician || sharing!.has(r.doctorUserId) ? r.reason : null,
+      cancelReason: clinician ? r.cancelReason : null,
+      doctorName: doctors.find((d) => d.id === r.doctorUserId)?.fullNameAr,
+    }));
   }
 
   @Post('appointments/:id/cancel')
@@ -319,6 +329,7 @@ export class AppointmentsController {
     if (rel === 'SELF' || rel === 'CAREGIVER') return dto.patientId;
     // Front-desk staff booking for a patient they registered or who shared access with them.
     if (rel === 'GRANT' && (await this.access.hasOrgRole(user.id, dto.orgId, [...FRONT_DESK, ...CLINICIAN_ROLES]))) return dto.patientId;
+    if (rel === 'DESK' && (await this.access.hasOrgRole(user.id, dto.orgId, [...FRONT_DESK]))) return dto.patientId;
     throw Err.notFound('PATIENT_NOT_FOUND');
   }
 }

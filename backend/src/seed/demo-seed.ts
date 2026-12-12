@@ -109,6 +109,7 @@ export async function seedDemo(prisma: PrismaClient) {
     await prisma.allergy.create({ data: { patientId: p.id, substance: 'Penicillin', severity: 'SEVERE', source: 'PATIENT_REPORTED', recordedById: patientUser.id } });
   }
   await seedDentalDemo(prisma, { approverId: p2.id, receptionistId: receptionist.id });
+  await seedDemoPins(prisma);
   await seedDemoActivity(prisma, { doctorId: doctor.id, clinicId: clinic.id, pharmacyId: pharmacy.id, patientUserId: patientUser.id, partnerIds: [p1.id, p2.id] });
   console.log('Staging demo network ready (synthetic data).');
 }
@@ -480,5 +481,17 @@ async function seedDentalDemo(prisma: PrismaClient, ids: { approverId: string; r
         { orgId: clinic.id, period, category: 'ELECTRICITY', amountIqd: 150000, note: 'كهرباء ومولدة', createdById: dentist.id },
       ],
     });
+  }
+}
+
+/** Published demo PINs for the clinic gate (shown on the trial's lock screen). */
+export const DEMO_PINS = { doctor: '1234', dentist: '1234', receptionist: '0000' } as const;
+
+async function seedDemoPins(prisma: PrismaClient) {
+  const crypto = new CryptoService();
+  for (const [persona, pin] of Object.entries(DEMO_PINS)) {
+    const phone = DEMO_PHONES[persona as keyof typeof DEMO_PHONES];
+    const u = await prisma.user.findUnique({ where: { phone } });
+    if (u && !u.pinHash) await prisma.user.update({ where: { id: u.id }, data: { pinHash: crypto.hashPin(pin) } });
   }
 }

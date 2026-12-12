@@ -20,6 +20,14 @@ class VerifyOtpDto {
 class DemoDto {
   @IsString() @MaxLength(20) persona: string;
 }
+class PinUnlockDto {
+  @IsString() @MaxLength(200) refreshToken: string;
+  @Matches(/^\d{4,8}$/) pin: string;
+}
+class SetPinDto {
+  @Matches(/^\d{4,8}$/) pin: string;
+  @IsOptional() @Matches(/^\d{4,8}$/) currentPin?: string;
+}
 class RefreshDto {
   @IsString() @MaxLength(200) refreshToken: string;
 }
@@ -59,6 +67,27 @@ export class AuthController {
   @HttpCode(200)
   refresh(@Body() dto: RefreshDto) {
     return this.auth.refresh(dto.refreshToken);
+  }
+
+  /** Clinic gate: unlock a device session with the account's PIN. */
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('pin/unlock')
+  @HttpCode(200)
+  pinUnlock(@Body() dto: PinUnlockDto, @ClientIp() ip?: string) {
+    return this.auth.pinUnlock(dto.refreshToken, dto.pin, ip);
+  }
+
+  @Post('lock')
+  @HttpCode(200)
+  lock(@CurrentUser() user: AuthUser) {
+    return this.auth.lock(user.id, user.sessionId);
+  }
+
+  @Post('pin')
+  @HttpCode(200)
+  setPin(@CurrentUser() user: AuthUser, @Body() dto: SetPinDto) {
+    return this.auth.setPin(user.id, dto.pin, dto.currentPin);
   }
 
   @Post('logout')

@@ -29,16 +29,20 @@ enum UserStatus {
 }
 
 model User {
-  id            String         @id @default(uuid()) @db.Uuid
-  phone         String         @unique // E.164, e.g. +9647701234567
-  fullNameAr    String         @map("full_name_ar")
-  fullNameEn    String?        @map("full_name_en")
-  email         String?
-  locale        String         @default("ar")
-  status        UserStatus     @default(ACTIVE)
-  platformRoles PlatformRole[] @map("platform_roles")
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  id             String         @id @default(uuid()) @db.Uuid
+  phone          String         @unique // E.164, e.g. +9647701234567
+  fullNameAr     String         @map("full_name_ar")
+  fullNameEn     String?        @map("full_name_en")
+  email          String?
+  locale         String         @default("ar")
+  status         UserStatus     @default(ACTIVE)
+  platformRoles  PlatformRole[] @map("platform_roles")
+  /// Clinic PIN (scrypt). When set, a session must be unlocked with it.
+  pinHash        String?        @map("pin_hash")
+  pinFailures    Int            @default(0) @map("pin_failures")
+  pinLockedUntil DateTime?      @map("pin_locked_until") @db.Timestamptz
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 
   sessions       Session[]
   memberships    Membership[]
@@ -65,15 +69,16 @@ model OtpChallenge {
 }
 
 model Session {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @map("user_id") @db.Uuid
-  user        User      @relation(fields: [userId], references: [id])
-  tokenHash   String    @unique @map("token_hash")
-  deviceLabel String?   @map("device_label")
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz
-  lastUsedAt  DateTime  @default(now()) @map("last_used_at") @db.Timestamptz
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id])
+  tokenHash     String    @unique @map("token_hash")
+  deviceLabel   String?   @map("device_label")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz
+  lastUsedAt    DateTime  @default(now()) @map("last_used_at") @db.Timestamptz
+  pinUnlockedAt DateTime? @map("pin_unlocked_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([userId])
   @@map("sessions")
@@ -248,6 +253,11 @@ model Condition {
 }
 
 // Access to a patient's chart is granted per clinician, never implied by role.
+enum GrantScope {
+  CLINICAL
+  FRONT_DESK
+}
+
 enum GrantSource {
   APPOINTMENT
   QR_SHARE
@@ -264,6 +274,8 @@ model CareGrant {
   granteeUserId String      @map("grantee_user_id") @db.Uuid
   orgId         String?     @map("org_id") @db.Uuid
   source        GrantSource
+  /// FRONT_DESK lets reception book and queue a patient without seeing the chart.
+  scope         GrantScope  @default(CLINICAL)
   justification String?
   expiresAt     DateTime    @map("expires_at") @db.Timestamptz
   revokedAt     DateTime?   @map("revoked_at") @db.Timestamptz
@@ -292,27 +304,28 @@ model ShareToken {
 // ───────────────────────────── Doctors ──────────────────────────────
 
 model DoctorProfile {
-  userId             String             @id @map("user_id") @db.Uuid
-  user               User               @relation(fields: [userId], references: [id])
-  kind               OrgRole            @default(DOCTOR) // DOCTOR | DENTIST
-  specialty          String
-  subspecialty       String?
-  qualifications     String?
-  licenseNumber      String             @map("license_number")
-  syndicateNumber    String?            @map("syndicate_number")
-  yearsExperience    Int?               @map("years_experience")
-  consultationFeeIqd Int?               @map("consultation_fee_iqd")
-  languages          String[]           @default(["ar"])
-  bio                String?
-  governorate        String
-  autoAcceptBookings Boolean            @default(true) @map("auto_accept_bookings")
-  chairs             Int                @default(2) // dental chairs in the clinic
-  verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
-  verificationNote   String?            @map("verification_note")
-  verifiedById       String?            @map("verified_by_id") @db.Uuid
-  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz
-  credentialFileIds  String[]           @map("credential_file_ids")
-  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  userId               String             @id @map("user_id") @db.Uuid
+  user                 User               @relation(fields: [userId], references: [id])
+  kind                 OrgRole            @default(DOCTOR) // DOCTOR | DENTIST
+  specialty            String
+  subspecialty         String?
+  qualifications       String?
+  licenseNumber        String             @map("license_number")
+  syndicateNumber      String?            @map("syndicate_number")
+  yearsExperience      Int?               @map("years_experience")
+  consultationFeeIqd   Int?               @map("consultation_fee_iqd")
+  languages            String[]           @default(["ar"])
+  bio                  String?
+  governorate          String
+  autoAcceptBookings   Boolean            @default(true) @map("auto_accept_bookings")
+  chairs               Int                @default(2) // dental chairs in the clinic
+  shareReasonWithStaff Boolean            @default(false) @map("share_reason_with_staff")
+  verificationStatus   VerificationStatus @default(PENDING) @map("verification_status")
+  verificationNote     String?            @map("verification_note")
+  verifiedById         String?            @map("verified_by_id") @db.Uuid
+  verifiedAt           DateTime?          @map("verified_at") @db.Timestamptz
+  credentialFileIds    String[]           @map("credential_file_ids")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([verificationStatus, specialty, governorate])
   @@map("doctor_profiles")
@@ -358,6 +371,7 @@ model Appointment {
   reason         String?
   queueNumber    Int?              @map("queue_number")
   chair          Int? // dental chair number
+  walkIn         Boolean           @default(false) @map("walk_in") // arrived without a booking
   idempotencyKey String?           @unique @map("idempotency_key")
   createdById    String            @map("created_by_id") @db.Uuid
   cancelReason   String?           @map("cancel_reason")

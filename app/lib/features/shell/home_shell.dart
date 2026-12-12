@@ -76,6 +76,12 @@ class HomeShell extends StatelessWidget {
                 onPressed: () => showPersonaSwitcher(context),
               ),
             ),
+          if (s.pinSet)
+            IconButton(
+              tooltip: tr(context, 'قفل العيادة وتبديل المستخدم', 'Lock & switch user'),
+              icon: const Icon(Icons.lock_outline_rounded),
+              onPressed: s.lockNow,
+            ),
           IconButton(
             tooltip: tr(context, 'التنبيهات', 'Notifications'),
             icon: const Icon(Icons.notifications_none),
@@ -127,7 +133,7 @@ class HomeShell extends StatelessWidget {
               )
             : null,
       ),
-      body: KeyedSubtree(key: ValueKey(w), child: body),
+      body: Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => s.touch(), child: KeyedSubtree(key: ValueKey(w), child: body)),
     );
   }
 }

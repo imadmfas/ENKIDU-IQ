@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'core/api.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'features/auth/clinic_gate.dart';
 import 'features/auth/login_screen.dart';
 import 'features/home/landing_screen.dart';
 import 'features/shell/home_shell.dart';
@@ -37,7 +38,11 @@ class EnkiduApp extends StatelessWidget {
       },
       home: s.loading
           ? const _Splash()
-          : s.signedIn
+          : s.locked && !s.addingAccount
+              ? const ClinicGate()
+              : s.addingAccount
+                  ? const _AddAccount()
+                  : s.signedIn
               ? const HomeShell()
               : s.demoMode
                   ? const LandingScreen()
@@ -52,4 +57,22 @@ class _Splash extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         body: Center(child: Image.asset('assets/brand/enkidu-mark.png', width: 96, semanticLabel: 'Enkidu IQ')),
       );
+}
+
+/// Sign in another clinic account (e.g. the secretary) on this device.
+class _AddAccount extends StatelessWidget {
+  const _AddAccount();
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        const LoginScreen(),
+        SafeArea(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: IconButton.filledTonal(icon: const Icon(Icons.close), onPressed: context.read<Session>().cancelAddAccount),
+            ),
+          ),
+        ),
+      ]);
 }

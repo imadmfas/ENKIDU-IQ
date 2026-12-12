@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomInt, timingSafeEqual } from 'crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'crypto';
 import { loadConfig } from './config';
 
 // Unambiguous alphabet: no 0/O, 1/I/L — readable over the phone and on paper.
@@ -41,6 +41,21 @@ export class CryptoService {
     const a = Buffer.from(this.mac(value), 'hex');
     const b = Buffer.from(expectedHex, 'hex');
     return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  /** Clinic PINs: salted scrypt, peppered with the MAC key so a leaked table alone cannot be brute-forced offline. */
+  hashPin(pin: string): string {
+    const salt = randomBytes(16);
+    const h = scryptSync(this.mac(pin), salt, 32, { N: 16384, r: 8, p: 1 });
+    return ['s1', salt.toString('base64url'), h.toString('base64url')].join('$');
+  }
+
+  verifyPin(pin: string, stored: string): boolean {
+    const [v, salt, hash] = stored.split('$');
+    if (v !== 's1') return false;
+    const h = scryptSync(this.mac(pin), Buffer.from(salt, 'base64url'), 32, { N: 16384, r: 8, p: 1 });
+    const expected = Buffer.from(hash, 'base64url');
+    return h.length === expected.length && timingSafeEqual(h, expected);
   }
 
   sha256(value: string | Buffer): string {
