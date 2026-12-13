@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../common/scan_input.dart';
 import '../dental/dental_chart.dart';
+import '../clinic/follow_ups.dart';
 import '../org/walk_in.dart';
 import 'medical_card.dart';
 import 'patient_chart.dart';
@@ -135,7 +136,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
                       Row(children: [
                         Expanded(child: FilledButton.icon(icon: const Icon(Icons.grid_view_rounded, size: 18), label: Text(tr(context, 'متابعة الجلسة والمخطط', 'Session & chart')), onPressed: () => _openChart(inChair))),
                         const SizedBox(width: 6),
-                        IconButton.filledTonal(tooltip: tr(context, 'إنهاء الجلسة', 'Finish'), icon: const Icon(Icons.task_alt_rounded), onPressed: () => _act('/appointments/${inChair['id']}/complete', null, tr(context, 'انتهت الجلسة', 'Finished'))),
+                        IconButton.filledTonal(tooltip: tr(context, 'إنهاء الجلسة', 'Finish'), icon: const Icon(Icons.task_alt_rounded), onPressed: () => _finish(inChair)),
                       ]),
                     ] else if (waiting.isNotEmpty) ...[
                       Text(tr(context, 'التالي: ${(waiting.first['patient'] as Map)['firstNameAr']} ${(waiting.first['patient'] as Map)['lastNameAr']}', 'Next: ${(waiting.first['patient'] as Map)['firstNameAr']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -190,6 +191,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
         FilledButton.tonalIcon(icon: const Icon(Icons.playlist_add_rounded), label: Text(tr(context, 'مراجع بدون حجز', 'Walk-in')), onPressed: _walkIn),
         FilledButton.tonalIcon(icon: const Icon(Icons.qr_code_scanner_rounded), label: Text(tr(context, 'فتح ملف بالرمز', 'Open by code')), onPressed: _openByCode),
         OutlinedButton.icon(icon: const Icon(Icons.event_note_rounded), label: Text(tr(context, 'تذكير جديد', 'New reminder')), onPressed: () => addAgendaItem(context, _load)),
+        OutlinedButton.icon(icon: const Icon(Icons.event_repeat_rounded), label: Text(tr(context, 'المراجعات', 'Follow-ups')), onPressed: _followUps),
       ]),
 
       // Day selector
@@ -347,7 +349,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
             style: FilledButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.symmetric(horizontal: 12)),
             icon: Icon(next.$2, size: 18),
             label: Text(next.$1),
-            onPressed: () => next.$3 == 'seat' ? _seat(v) : _act(next.$3),
+            onPressed: () => next.$3 == 'seat' ? _seat(v) : (next.$3.endsWith('/complete') ? _finish(v) : _act(next.$3)),
           )
         else
           StatusChip(status),
@@ -356,6 +358,7 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
             PopupMenuItem(value: 'chart', child: Text(widget.dental ? tr(context, 'مخطط الأسنان', 'Dental chart') : tr(context, 'فتح الملف الطبي', 'Open chart'))),
             PopupMenuItem(value: 'card', child: Text(tr(context, 'البطاقة والباركود', 'Card & barcode'))),
             PopupMenuItem(value: 'pay', child: Text(tr(context, 'الكشفية والدفع', 'Fee & payment'))),
+            if (status != 'CANCELLED') PopupMenuItem(value: 'followup', child: Text(tr(context, 'تحديد موعد المراجعة', 'Set follow-up'))),
             if (status == 'CHECKED_IN') PopupMenuItem(value: 'up', child: Text(tr(context, 'تقديم الدور', 'Move up'))),
             if (['BOOKED', 'CHECKED_IN'].contains(status)) PopupMenuItem(value: 'noshow', child: Text(tr(context, 'لم يحضر', 'No-show'))),
             if (['BOOKED', 'CHECKED_IN'].contains(status)) PopupMenuItem(value: 'wait', child: Text(tr(context, 'نقل إلى قائمة الانتظار', 'Move to wait-list'))),
@@ -370,6 +373,9 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => MedicalCardScreen(patient: p)));
               case 'pay':
                 await _payment(v);
+              case 'followup':
+                await showFollowUpSheet(context, appointmentId: v['id'] as String, patientName: '${p['firstNameAr']} ${p['lastNameAr']}');
+                await _load();
               case 'up':
                 await _act('/appointments/${v['id']}/queue-move', {'direction': 'up'});
               case 'noshow':
@@ -413,6 +419,21 @@ class _ClinicCockpitState extends State<ClinicCockpit> {
       ),
     );
     if (ok == true && mounted) await _act('/appointments/${v['id']}/payment', {'feeIqd': int.tryParse(fee.text) ?? 0, 'paid': paid}, tr(context, 'حُفظ', 'Saved'));
+  }
+
+  /// Finishing a visit asks straight away when the patient should come back.
+  Future<void> _finish(Map<String, dynamic> v) async {
+    final r = await guard(context, () => session.api.post('/appointments/${v['id']}/complete'), success: tr(context, 'انتهى الكشف', 'Visit finished'));
+    if (r == null || !mounted) return;
+    final p = v['patient'] as Map<String, dynamic>;
+    await showFollowUpSheet(context, appointmentId: v['id'] as String, patientName: '${p['firstNameAr']} ${p['lastNameAr']}');
+    await _load();
+  }
+
+  Future<void> _followUps() async {
+    final orgs = session.orgsWithRoles(['DOCTOR', 'DENTIST']);
+    if (orgs.isEmpty) return toast(context, tr(context, 'أنشئ عيادتك أولًا من «منشأتي»', 'Create your clinic first'), error: true);
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => FollowUpsScreen(orgId: orgs.first['id'] as String)));
   }
 
   Future<void> _newPatient() async {

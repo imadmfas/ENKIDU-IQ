@@ -14,7 +14,7 @@ export interface AppConfig {
   stagingTestPhones: string[];
   /** Staging only: one-tap entry as a demo persona, no OTP (trial period). */
   demoOpenAccess: boolean;
-  whatsapp: { token?: string; phoneNumberId?: string; template?: string; lang: string };
+  whatsapp: { token?: string; phoneNumberId?: string; template?: string; lang: string; reminderTemplate?: string; reminderLang: string };
   storageDir: string;
   corsOrigins: string[];
   publicAppUrl: string;
@@ -68,6 +68,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
       template: env.WHATSAPP_OTP_TEMPLATE,
       lang: env.WHATSAPP_OTP_LANG ?? 'ar',
+      // Approved "utility" template for visit reminders (5 body params: name, doctor, clinic, date, time).
+      reminderTemplate: env.WHATSAPP_REMINDER_TEMPLATE,
+      reminderLang: env.WHATSAPP_REMINDER_LANG ?? 'ar',
     },
     storageDir: env.STORAGE_DIR ?? './storage',
     corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../clinic/follow_ups.dart';
 import '../patient/booking.dart';
 import '../patient/patient_profile.dart';
 import 'walk_in.dart';
@@ -120,6 +121,7 @@ class _FrontDeskWorkspaceState extends State<FrontDeskWorkspace> {
               ),
             ),
           ]),
+          FollowUpsEntry(orgId: orgId!),
           Row(children: [
             _kpi(Icons.groups_rounded, EnkColors.lapis, tr(context, 'المراجعون', 'Patients'), all.where((a) => !['CANCELLED'].contains(a['status'])).length),
             _kpi(Icons.weekend_rounded, EnkColors.warning, tr(context, 'في الانتظار', 'Waiting'), waiting.length),

@@ -5,6 +5,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../blood/blood_workspace.dart';
+import '../clinic/directory.dart';
 import '../common/chat.dart';
 import '../common/record_views.dart';
 import 'booking.dart';
@@ -117,6 +118,9 @@ class _Home extends StatelessWidget {
             _Service(Icons.visibility_rounded, EnkColors.lapis, tr(context, 'من اطّلع على سجلي', 'Access log'), () => _open(context, PrivacyScreen(patientId: pid))),
             _Service(Icons.chat_rounded, EnkColors.gold, tr(context, 'راسل طبيبك', 'Message doctor'), () => context.findAncestorStateOfType<_PatientWorkspaceState>()?.goTo(3)),
             _Service(Icons.bloodtype_rounded, const Color(0xFFC62828), tr(context, 'بنك الدم', 'Blood bank'), () => openBloodBank(context)),
+            _Service(Icons.storefront_rounded, const Color(0xFF00838F), tr(context, 'دليل العيادات', 'Clinics'), () => _open(context, const ClinicDirectoryScreen())),
+            _Service(Icons.vaccines_rounded, const Color(0xFF0277BD), tr(context, 'عيادات تمريضية', 'Nursing'), () => _open(context, const ClinicDirectoryScreen(category: 'NURSING'))),
+            _Service(Icons.face_retouching_natural_rounded, const Color(0xFFC2185B), tr(context, 'تجميل وليزر', 'Beauty & laser'), () => _open(context, const ClinicDirectoryScreen(category: 'COSMETIC'))),
           ]),
 
           // Current medicines
@@ -244,7 +248,7 @@ class _NextAppointment extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Text(tr(context, 'موعدك القادم', 'Next appointment'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            Text(a['visitType'] == 'FOLLOW_UP' ? tr(context, 'موعد مراجعتك القادمة', 'Your next follow-up') : tr(context, 'موعدك القادم', 'Next appointment'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             const Spacer(),
             StatusChip(a['status'] as String),
           ]),

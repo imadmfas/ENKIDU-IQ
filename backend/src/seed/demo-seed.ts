@@ -22,6 +22,7 @@ export const DEMO_PHONES = {
   dentist: '+9647700000008',
   donor: '+9647700000009',
   bloodbank: '+9647700000010',
+  clinicowner: '+9647700000011',
 };
 
 export async function seedDemo(prisma: PrismaClient) {
@@ -114,7 +115,10 @@ export async function seedDemo(prisma: PrismaClient) {
   await seedDentalDemo(prisma, { approverId: p2.id, receptionistId: receptionist.id });
   await seedDemoPins(prisma);
   await seedBloodDemo(prisma, { approverId: p2.id });
+  await seedClinicDirectoryDemo(prisma, { clinicId: clinic.id, receptionistId: receptionist.id });
   await seedDemoActivity(prisma, { doctorId: doctor.id, clinicId: clinic.id, pharmacyId: pharmacy.id, patientUserId: patientUser.id, partnerIds: [p1.id, p2.id] });
+  // After the daily board reset above, which clears the doctor's appointments from today on.
+  await seedFollowUpDemo(prisma, { doctorId: doctor.id, clinicId: clinic.id, patientUserId: patientUser.id });
   console.log('Staging demo network ready (synthetic data).');
 }
 
@@ -584,4 +588,87 @@ async function seedBloodDemo(prisma: PrismaClient, ids: { approverId: string }) 
     });
     for (const u of crowd.filter((_, i) => canDonate(types[i % 8], 'O+')).slice(0, 2)) await prisma.bloodPledge.create({ data: { requestId: done.id, donorUserId: u.id, passCode: `PASS-${Math.floor(1000 + Math.random() * 8999)}`, status: 'DONATED' } });
   }
+}
+
+/** Public clinic profiles: nursing (men/women), cosmetic, laser, hair transplant, skin care. Fictional. */
+async function seedClinicDirectoryDemo(prisma: PrismaClient, ids: { clinicId: string; receptionistId: string }) {
+  const owner = await prisma.user.upsert({ where: { phone: DEMO_PHONES.clinicowner }, update: {}, create: { phone: DEMO_PHONES.clinicowner, fullNameAr: 'مديرة المنشآت التجميلية والتمريضية (تجريبي)' } });
+  const svc = (list: [string, number | null][]) => list.map(([name, priceIqd]) => ({ name, priceIqd, note: null }));
+  const main = await prisma.organization.findUniqueOrThrow({ where: { id: ids.clinicId } });
+  if (!main.category) {
+    await prisma.organization.update({
+      where: { id: main.id },
+      data: {
+        category: 'GENERAL', audience: 'ALL', chatEnabled: true, chatContactUserId: ids.receptionistId,
+        bio: 'عيادة باطنية وقلبية تجريبية: فحص شامل، تخطيط قلب، ومتابعة الأمراض المزمنة مع تذكير المراجعين بمواعيدهم.',
+        hours: 'السبت–الخميس ٤:٠٠–٩:٠٠ مساءً', address: 'المنصور — شارع ١٤ رمضان (عنوان تجريبي)', latitude: 33.3128, longitude: 44.3497,
+        services: svc([['كشفية باطنية', 25000], ['تخطيط قلب ECG', 15000], ['إيكو القلب', 40000], ['متابعة ضغط وسكر', 10000]]),
+      },
+    });
+  }
+  const dental = await prisma.organization.findFirst({ where: { nameAr: 'مركز ابتسامة الرافدين لطب الأسنان (تجريبي)' } });
+  if (dental && !dental.category) {
+    await prisma.organization.update({
+      where: { id: dental.id },
+      data: { category: 'DENTAL', audience: 'ALL', bio: 'مركز أسنان تجريبي: حشوات، علاج عصب، تقويم، زراعة، وتبييض.', hours: 'يوميًا عدا الجمعة ٣:٠٠–١٠:٠٠ مساءً', latitude: 33.3236, longitude: 44.3364, services: svc([['كشف وفحص', 10000], ['حشوة ضوئية', 35000], ['علاج عصب', 125000], ['تبييض', 150000], ['زراعة سن', 650000]]) },
+    });
+  }
+  const defs = [
+    { nameAr: 'مركز لمسة للتجميل والليزر (تجريبي)', category: 'COSMETIC', audience: 'WOMEN', governorate: 'بغداد', city: 'زيونة', latitude: 33.3249, longitude: 44.4504, hours: 'السبت–الخميس ١١:٠٠ صباحًا–٨:٠٠ مساءً', bio: 'مركز تجميل نسائي بكادر نسائي بالكامل: حقن تجميلية، نضارة، وليزر إزالة الشعر بأجهزة حديثة. الاستشارة الأولى مجانية.', services: [['استشارة تجميلية', 0], ['بوتوكس (منطقة واحدة)', 150000], ['فيلر شفاه', 250000], ['هيدرافيشل', 60000], ['ليزر إزالة الشعر — الوجه', 35000], ['ليزر إزالة الشعر — جسم كامل', 200000]] },
+    { nameAr: 'مركز ضياء لليزر (تجريبي)', category: 'LASER', audience: 'MEN', governorate: 'بغداد', city: 'الكرادة', latitude: 33.3005, longitude: 44.4223, hours: 'يوميًا ٢:٠٠–١٠:٠٠ مساءً', bio: 'مركز ليزر رجالي: إزالة الشعر، تحديد اللحية، وعلاج آثار حب الشباب بجلسات محددة المدة.', services: [['تحديد اللحية بالليزر', 30000], ['إزالة شعر الظهر', 75000], ['ليزر آثار حب الشباب', 90000], ['إزالة الوشم (جلسة)', 60000]] },
+    { nameAr: 'مركز الياسمين لزراعة الشعر (تجريبي)', category: 'HAIR_TRANSPLANT', audience: 'ALL', governorate: 'أربيل', city: 'أربيل', latitude: 36.1911, longitude: 44.0092, hours: 'السبت–الخميس ٩:٠٠ صباحًا–٥:٠٠ مساءً', bio: 'زراعة الشعر بتقنيتي FUE وDHI مع متابعة بعد العملية لمدة سنة، وجلسات بلازما PRP.', services: [['استشارة وفحص فروة الرأس', 0], ['زراعة FUE', 1800000], ['زراعة DHI', 2400000], ['زراعة اللحية', 1200000], ['جلسة بلازما PRP', 75000]] },
+    { nameAr: 'عيادة نضارة للعناية بالبشرة (تجريبية)', category: 'SKIN_CARE', audience: 'WOMEN', governorate: 'البصرة', city: 'العشار', latitude: 30.5085, longitude: 47.7804, hours: 'السبت–الخميس ١٠:٠٠ صباحًا–٧:٠٠ مساءً', bio: 'عناية بالبشرة بإشراف طبيبة جلدية: تنظيف عميق، تقشير، علاج التصبغات وحب الشباب، وبرامج منزلية.', services: [['تنظيف بشرة عميق', 40000], ['تقشير كيميائي', 70000], ['ميزوثيرابي', 120000], ['علاج التصبغات (جلسة)', 85000]] },
+    { nameAr: 'عيادة الرحمة التمريضية — قسم الرجال (تجريبية)', category: 'NURSING', audience: 'MEN', governorate: 'الأنبار', city: 'الفلوجة', latitude: 33.3496, longitude: 43.7843, hours: 'يوميًا ٨:٠٠ صباحًا–١٢:٠٠ ليلًا', bio: 'خدمات تمريضية للرجال بكادر تمريضي ذكوري: زرق الإبر، المغذي، تغيير الضماد، والرعاية المنزلية لكبار السن.', services: [['زرق إبرة', 3000], ['تركيب مغذي', 10000], ['تغيير ضماد', 7000], ['قياس ضغط وسكر', 2000], ['زيارة تمريضية منزلية', 25000], ['تركيب قسطرة بولية', 15000]] },
+    { nameAr: 'عيادة الرحمة التمريضية — قسم النساء (تجريبية)', category: 'NURSING', audience: 'WOMEN', governorate: 'الأنبار', city: 'الفلوجة', latitude: 33.3502, longitude: 43.7861, hours: 'يوميًا ٨:٠٠ صباحًا–١٠:٠٠ مساءً', bio: 'قسم نسائي مستقل بكادر تمريضي نسائي: زرق الإبر، المغذي، العناية بالجروح، ورعاية الأم بعد الولادة في البيت.', services: [['زرق إبرة', 3000], ['تركيب مغذي', 10000], ['العناية بالجروح', 7000], ['رعاية ما بعد الولادة (منزلية)', 30000], ['قياس ضغط وسكر', 2000]] },
+    { nameAr: 'عيادة الشفاء التمريضية (تجريبية)', category: 'NURSING', audience: 'ALL', governorate: 'نينوى', city: 'الموصل', latitude: 36.3456, longitude: 43.1450, hours: 'يوميًا ٢٤ ساعة', bio: 'عيادة تمريضية على مدار الساعة بقسمين منفصلين للرجال والنساء.', services: [['زرق إبرة', 3000], ['تركيب مغذي', 10000], ['تخطيط قلب', 10000], ['زيارة منزلية', 25000]] },
+  ] as const;
+  for (const d of defs) {
+    const exists = await prisma.organization.findFirst({ where: { nameAr: d.nameAr, type: 'CLINIC' } });
+    if (exists) continue;
+    const org = await prisma.organization.create({
+      data: {
+        type: 'CLINIC', nameAr: d.nameAr, governorate: d.governorate, city: d.city, address: `${d.city} (عنوان تجريبي)`, status: 'VERIFIED', verifiedAt: new Date(), createdById: owner.id,
+        category: d.category, audience: d.audience, bio: d.bio, hours: d.hours, latitude: d.latitude, longitude: d.longitude,
+        phone: DEMO_PHONES.clinicowner, whatsapp: DEMO_PHONES.clinicowner, chatEnabled: true, chatContactUserId: owner.id,
+        services: svc(d.services.map(([n, p]) => [n, p] as [string, number])),
+      },
+    });
+    await prisma.membership.create({ data: { orgId: org.id, userId: owner.id, role: 'ORG_OWNER' } });
+  }
+}
+
+/** Follow-up visits for the demo doctor: some coming up, some missed, one for the patient persona. */
+async function seedFollowUpDemo(prisma: PrismaClient, ids: { doctorId: string; clinicId: string; patientUserId: string }) {
+  const today = toBaghdad(new Date()).dateStr;
+  const day = (n: number) => new Date(new Date(`${today}T12:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+  const people = [
+    { enkiduId: 'ENK-IQ-DEMO-0201', firstNameAr: 'كريم', lastNameAr: 'ناصر', sex: 'MALE' as const, birthDate: '1961-04-11', phone: '+9647700002001', offset: 1, minute: 20 * 60 + 40, status: 'BOOKED' as const },
+    { enkiduId: 'ENK-IQ-DEMO-0202', firstNameAr: 'سعاد', lastNameAr: 'إبراهيم', sex: 'FEMALE' as const, birthDate: '1970-09-23', phone: '+9647700002002', offset: 3, minute: 17 * 60, status: 'BOOKED' as const },
+    { enkiduId: 'ENK-IQ-DEMO-0203', firstNameAr: 'عمر', lastNameAr: 'فاضل', sex: 'MALE' as const, birthDate: '1983-02-05', phone: '+9647700002003', offset: 12, minute: 18 * 60 + 20, status: 'BOOKED' as const },
+    { enkiduId: 'ENK-IQ-DEMO-0204', firstNameAr: 'هدى', lastNameAr: 'سلمان', sex: 'FEMALE' as const, birthDate: '1958-12-30', phone: '+9647700002004', offset: -2, minute: 17 * 60 + 20, status: 'NO_SHOW' as const },
+    { enkiduId: 'ENK-IQ-DEMO-0205', firstNameAr: 'جاسم', lastNameAr: 'محمد', sex: 'MALE' as const, birthDate: '1966-06-17', phone: '+9647700002005', offset: -5, minute: 19 * 60, status: 'BOOKED' as const },
+  ];
+  const make = async (patientId: string, offset: number, minute: number, status: 'BOOKED' | 'NO_SHOW') => {
+    const startsAt = fromBaghdad(day(offset), minute);
+    // Idempotent across daily restarts: one past (missed) and one upcoming follow-up per demo patient.
+    const has = await prisma.appointment.count({
+      where: { patientId, doctorUserId: ids.doctorId, visitType: 'FOLLOW_UP', startsAt: offset < 0 ? { lt: new Date() } : { gte: new Date() }, status: { in: ['BOOKED', 'NO_SHOW'] } },
+    });
+    if (has) return;
+    try {
+      await prisma.appointment.create({ data: { patientId, doctorUserId: ids.doctorId, orgId: ids.clinicId, startsAt, endsAt: new Date(startsAt.getTime() + 20 * 60_000), status, visitType: 'FOLLOW_UP', reason: 'مراجعة', createdById: ids.doctorId } });
+      await prisma.careGrant.create({ data: { patientId, granteeUserId: ids.doctorId, orgId: ids.clinicId, source: 'APPOINTMENT', expiresAt: new Date(startsAt.getTime() + 30 * 86_400_000) } });
+    } catch (e) {
+      console.warn('follow-up demo skipped:', (e as Error).message.split('\n').slice(-3).join(' '));
+    }
+  };
+  for (const pdef of people) {
+    const { offset, minute, status, birthDate, ...data } = pdef;
+    const p =
+      (await prisma.patient.findUnique({ where: { enkiduId: data.enkiduId } })) ??
+      (await prisma.patient.create({ data: { ...data, birthDate: new Date(birthDate), governorate: 'بغداد', createdById: ids.doctorId } }));
+    await make(p.id, offset, minute, status);
+  }
+  const ali = await prisma.patient.findUnique({ where: { userId: ids.patientUserId } });
+  if (ali) await make(ali.id, 20, 18 * 60 + 40, 'BOOKED');
 }

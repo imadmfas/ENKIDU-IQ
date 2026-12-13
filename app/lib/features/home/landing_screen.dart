@@ -5,6 +5,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/tooth_icon.dart';
 import '../../core/ui.dart';
+import '../clinic/directory.dart';
 
 /// Visual metadata for each trial persona.
 class PersonaInfo {
@@ -24,6 +25,7 @@ const personaInfo = <String, PersonaInfo>{
   'pharmacist': PersonaInfo('صيدلية', 'Pharmacy', 'استلام الوصفات الإلكترونية وصرفها', 'Receive and dispense e-prescriptions', Icons.local_pharmacy_rounded, Color(0xFF2E7D32)),
   'donor': PersonaInfo('متبرع بالدم', 'Blood donor', 'نداءات الاستغاثة القريبة، بطاقة المتبرع، وأنا جاهز للتبرع', 'Nearby emergency calls, donor card, pledge to donate', Icons.bloodtype_rounded, Color(0xFFC62828)),
   'bloodbank': PersonaInfo('مصرف الدم والمستشفى', 'Blood bank staff', 'إطلاق نداء عاجل، المستجيبون، ومخزون الفصائل', 'Launch calls, responders, stock per type', Icons.local_hospital_rounded, Color(0xFF8E1B1B)),
+  'clinicowner': PersonaInfo('عيادة تجميل أو تمريض', 'Beauty / nursing clinic', 'صفحة العيادة: نبذة، خدمات وأسعار، موقع، واتساب ودردشة', 'Clinic page: about, services, map, WhatsApp and chat', Icons.spa_rounded, Color(0xFFC2185B)),
   'receptionist': PersonaInfo('استقبال العيادة', 'Clinic reception', 'الحجوزات والطابور والمراجعون بدون حجز، بلا ملفات طبية', 'Bookings, queue and walk-ins — no medical records', Icons.event_available_rounded, Color(0xFF6D4CC2)),
   'labTech': PersonaInfo('مختبر وأشعة', 'Lab & imaging', 'إرفاق نتائج التحاليل والصور بسجل المريض', 'Attach results and images to the record', Icons.biotech_rounded, Color(0xFF0277BD)),
   'partner2': PersonaInfo('إدارة المنصة', 'Platform admin', 'توثيق الأطباء والمنشآت والإحصاءات', 'Verify doctors and organisations, statistics', Icons.admin_panel_settings_rounded, EnkColors.lapis),
@@ -142,6 +144,31 @@ class _LandingScreenState extends State<LandingScreen> {
                           ]),
                         ),
                         if (entering == 'donor') const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) else const Icon(Icons.chevron_right, color: Colors.white),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Clinics directory: public, no sign-in needed to browse.
+                  InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClinicDirectoryScreen())),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: const LinearGradient(colors: [Color(0xFF00838F), Color(0xFFAD1457)], begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd),
+                      ),
+                      child: Row(children: [
+                        Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 32)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(tr(context, 'دليل العيادات والمراكز', 'Clinics directory'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 2),
+                            Text(tr(context, 'تمريضية للرجال والنساء، تجميل، ليزر، زراعة شعر، عناية بالبشرة — مع الموقع والخدمات والدردشة.', 'Nursing (men/women), cosmetic, laser, hair, skin — with map, services and chat.'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                          ]),
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.white),
                       ]),
                     ),
                   ),

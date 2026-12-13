@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/session.dart';
+import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../clinic/directory.dart';
+import '../clinic/follow_ups.dart';
 
 /// Organisation owners: create a clinic/pharmacy/lab, see its verification status, manage staff.
 class OrgAdminWorkspace extends StatefulWidget {
@@ -37,7 +40,24 @@ class _OrgAdminWorkspaceState extends State<OrgAdminWorkspace> {
                 title: Text('${(m['org'] as Map)['nameAr']}'),
                 subtitle: Text('${(m['org'] as Map)['type']} · ${(m['org'] as Map)['city']}'),
                 trailing: StatusChip((m['org'] as Map)['status'] as String),
-                children: [_Members(orgId: (m['org'] as Map)['id'] as String, type: (m['org'] as Map)['type'] as String)],
+                children: [
+                  if (['CLINIC', 'HOSPITAL'].contains((m['org'] as Map)['type']))
+                    ListTile(
+                      leading: const Icon(Icons.storefront_rounded, color: EnkColors.teal),
+                      title: Text(tr(context, 'الملف التعريفي العام', 'Public profile')),
+                      subtitle: Text(tr(context, 'النبذة والخدمات والموقع والدردشة — يظهر في دليل العيادات', 'About, services, map and chat — shown in the directory')),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ClinicProfileEditor(orgId: (m['org'] as Map)['id'] as String))),
+                    ),
+                  if (['CLINIC', 'HOSPITAL'].contains((m['org'] as Map)['type']) && (m['org'] as Map)['status'] == 'VERIFIED')
+                    ListTile(
+                      leading: const Icon(Icons.event_repeat_rounded, color: EnkColors.teal),
+                      title: Text(tr(context, 'المراجعات والتذكير', 'Follow-ups & reminders')),
+                      trailing: const Icon(Icons.chevron_left_rounded),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FollowUpsScreen(orgId: (m['org'] as Map)['id'] as String))),
+                    ),
+                  _Members(orgId: (m['org'] as Map)['id'] as String, type: (m['org'] as Map)['type'] as String),
+                ],
               ),
             ),
         ]),

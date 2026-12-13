@@ -9,6 +9,7 @@ import '../../core/api.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../clinic/follow_ups.dart';
 import '../common/chat.dart';
 import '../common/record_views.dart';
 import '../common/rx_pdf.dart';
@@ -138,7 +139,8 @@ class _PatientChartScreenState extends State<PatientChartScreen> {
                     icon: const Icon(Icons.check_circle_outline),
                     label: Text(tr(context, 'إنهاء الموعد', 'Complete visit')),
                     onPressed: () async {
-                      await guard(context, () => api.post('/appointments/${appt['id']}/complete'), success: tr(context, 'اكتمل الموعد', 'Completed'));
+                      final done = await guard(context, () => api.post('/appointments/${appt['id']}/complete'), success: tr(context, 'اكتمل الموعد', 'Completed'));
+                      if (done != null && context.mounted) await showFollowUpSheet(context, appointmentId: appt['id'] as String, patientName: '${p['firstNameAr']} ${p['lastNameAr']}');
                       if (context.mounted) Navigator.pop(context);
                     },
                   ),

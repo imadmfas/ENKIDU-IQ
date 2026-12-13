@@ -19,6 +19,7 @@
 | `JWT_SECRET` | `openssl rand -hex 32` |
 | `DATA_ENCRYPTION_KEY` | `openssl rand -base64 32` — **back it up offline; losing it makes notes and messages unreadable** |
 | `OTP_DRIVER=whatsapp` | with `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE` (an approved *authentication* template with a copy-code button) |
+| `WHATSAPP_REMINDER_TEMPLATE` (optional) | approved *utility* template for visit reminders, 5 body variables: patient name, doctor, clinic, day+date, time (e.g. «مرحباً {{1}}، نذكّرك بموعد مراجعتك لدى د. {{2}} في {{3}} يوم {{4}} الساعة {{5}}»). Uses the same token/number as OTP. When unset, clinics send reminders from their own phone with the one-tap wa.me button and patients still get in-app reminders. |
 | `CORS_ORIGINS` | The web app origin(s) only |
 | `PARTNER1_PHONE`, `PARTNER2_PHONE` | Used once by `npm run seed` to create the two partners |
 

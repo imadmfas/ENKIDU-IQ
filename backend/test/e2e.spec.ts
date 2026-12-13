@@ -4,6 +4,7 @@
  * concurrency, idempotency, immutability and the contract's financial rules.
  * All people and numbers here are synthetic.
  */
+import { ReminderScheduler } from '../src/notifications/notifications';
 import { INestApplication } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { Api, PDF, configureTestEnv, fakePhone, key, resetDatabase } from './helpers';
@@ -562,6 +563,76 @@ describe('blood bank network', () => {
     expect(banks.find((b) => b.id === bank)!.low).toContain('O-');
     const ov = (await d1.get('/blood/overview').expect(200)).body;
     expect(ov.openCalls).toBeGreaterThanOrEqual(1);
+  });
+});
+
+let rec2: Api;
+describe('follow-up visits and reminders', () => {
+  it('the doctor sets the next review; reminders fire; missed follow-ups surface with a WhatsApp link', async () => {
+    const rPhone2 = fakePhone();
+    rec2 = await login(rPhone2, 'استقبال ثانية');
+    await docB.post(`/orgs/${clinicY}/members`, { phone: rPhone2, role: 'RECEPTIONIST' }).expect(201);
+    const w = (await rec2.post('/clinic/walk-in', { orgId: clinicY, doctorUserId: docBId, patient: { firstNameAr: 'رعد', lastNameAr: 'حميد', sex: 'MALE', ageYears: 58, phone: '07801112233' } }).expect(201)).body;
+    await docB.post(`/appointments/${w.id}/complete`).expect(201);
+    const f = (await docB.post(`/appointments/${w.id}/follow-up`, { afterDays: 20, time: '17:00' }).expect(201)).body;
+    expect(f.daysLeft).toBeGreaterThanOrEqual(20);
+    expect(f.waLink).toMatch(/^https:\/\/wa\.me\/9647801112233\?text=/);
+    expect(decodeURIComponent(f.waLink)).toContain('رعد');
+    // Setting it again replaces the earlier follow-up instead of stacking two.
+    const f2 = (await docB.post(`/appointments/${w.id}/follow-up`, { afterDays: 14 }).expect(201)).body;
+    expect(f2.replaced).toBe(1);
+    const list = (await rec2.get(`/clinic/follow-ups?orgId=${clinicY}`).expect(200)).body;
+    expect(list.upcoming.map((x: { id: string }) => x.id)).toContain(f2.id);
+    expect(list.upcoming.map((x: { id: string }) => x.id)).not.toContain(f.id);
+    expect(list.whatsappAutomatic).toBe(false);
+    await pat1.get(`/clinic/follow-ups?orgId=${clinicY}`).expect(403);
+    await pat1.post(`/appointments/${w.id}/follow-up`, { afterDays: 5 }).expect(404);
+    // A follow-up that passed without a visit appears as missed, with a call-back message.
+    const past = await db.appointment.create({ data: { patientId: w.patientId, doctorUserId: docBId, orgId: clinicY, startsAt: new Date(Date.now() - 3 * 86400_000), endsAt: new Date(Date.now() - 3 * 86400_000 + 900_000), status: 'BOOKED', visitType: 'FOLLOW_UP', createdById: docBId } });
+    const other = await db.patient.create({ data: { enkiduId: `ENK-IQ-T${Date.now() % 10000}-FUP1`, firstNameAr: 'لمى', lastNameAr: 'حسن', sex: 'FEMALE', birthDate: new Date('1990-01-01'), phone: '+9647801112244', createdById: docBId } });
+    const missed = await db.appointment.create({ data: { patientId: other.id, doctorUserId: docBId, orgId: clinicY, startsAt: new Date(Date.now() - 2 * 86400_000), endsAt: new Date(Date.now() - 2 * 86400_000 + 900_000), status: 'NO_SHOW', visitType: 'FOLLOW_UP', createdById: docBId } });
+    const l2 = (await docB.get(`/clinic/follow-ups?orgId=${clinicY}`).expect(200)).body;
+    const ids = l2.missed.map((x: { id: string }) => x.id);
+    expect(ids).toContain(missed.id);
+    expect(ids).not.toContain(past.id); // patient already has a later booking
+    expect(decodeURIComponent(l2.missed.find((x: { id: string }) => x.id === missed.id).waLink)).toContain('فاتك موعد المراجعة');
+    await rec2.post(`/appointments/${missed.id}/whatsapp-sent`).expect(204);
+    // The scheduler reminds within 24 hours (in-app; WhatsApp only when configured).
+    const soon = await db.appointment.create({ data: { patientId: other.id, doctorUserId: docBId, orgId: clinicY, startsAt: new Date(Date.now() + 5 * 3600_000), endsAt: new Date(Date.now() + 5 * 3600_000 + 900_000), status: 'BOOKED', visitType: 'FOLLOW_UP', createdById: docBId } });
+    await app.get(ReminderScheduler).appointments(new Date());
+    const after = await db.appointment.findUniqueOrThrow({ where: { id: soon.id } });
+    expect(after.reminderSentAt).not.toBeNull();
+    expect(after.whatsappSentAt).toBeNull();
+  });
+});
+
+describe('clinic directory (nursing, cosmetic, laser, hair, skin)', () => {
+  it('the owner publishes a profile with services, location and chat; patients find it and write to it', async () => {
+    await rec2.put(`/orgs/${clinicY}/profile`, { category: 'NURSING', audience: 'WOMEN', services: [], chatEnabled: true }).expect(403);
+    const prof = (await docB.put(`/orgs/${clinicY}/profile`, {
+      category: 'NURSING', audience: 'WOMEN', bio: 'عيادة تمريضية نسائية', hours: 'يوميًا ٨–١٠', whatsapp: '07701234999', latitude: 33.3, longitude: 44.4,
+      services: [{ name: 'زرق إبرة', priceIqd: 3000 }, { name: 'تغيير ضماد' }], chatEnabled: true,
+    }).expect(200)).body;
+    expect(prof.whatsapp).toBe('+9647701234999');
+    expect(prof.mapsLink).toContain('33.3,44.4');
+    await docB.put(`/orgs/${clinicY}/profile`, { category: 'SPA', audience: 'ALL', services: [], chatEnabled: false }).expect(400);
+    const anon = new Api(app);
+    const found = (await anon.get('/public/clinics?category=NURSING&audience=WOMEN').expect(200)).body;
+    expect(found.items.map((o: { id: string }) => o.id)).toContain(clinicY);
+    const men = (await anon.get('/public/clinics?category=NURSING&audience=MEN').expect(200)).body;
+    expect(men.items.map((o: { id: string }) => o.id)).not.toContain(clinicY);
+    const page = (await anon.get(`/public/clinics/${clinicY}`).expect(200)).body;
+    expect(page.services).toHaveLength(2);
+    expect(page.doctors.length).toBeGreaterThanOrEqual(1);
+    // Chat with the clinic (no prior care relationship needed).
+    const stranger = await login(fakePhone(), 'مراجعة جديدة');
+    const conv = (await stranger.post(`/clinics/${clinicY}/chat`).expect(201)).body;
+    await stranger.post(`/conversations/${conv.id}/messages`, { body: 'هل يوجد زيارة منزلية؟', clientId: key() }).expect(201);
+    const msgs = (await docB.get(`/conversations/${conv.id}/messages`).expect(200)).body;
+    expect(msgs[0].body).toBe('هل يوجد زيارة منزلية؟');
+    // Chat closed → no new threads.
+    await docB.put(`/orgs/${clinicY}/profile`, { category: 'NURSING', audience: 'WOMEN', services: [], chatEnabled: false }).expect(200);
+    await (await login(fakePhone(), 'آخر')).post(`/clinics/${clinicY}/chat`).expect(403);
   });
 });
 

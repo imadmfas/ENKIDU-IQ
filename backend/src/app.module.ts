@@ -27,6 +27,9 @@ import { SubscriptionsService } from './finance/subscriptions.service';
 import { MessagingController } from './messaging/messaging.controller';
 import { RealtimeHub } from './messaging/realtime.hub';
 import { NotificationService, NotificationsController, ReminderScheduler } from './notifications/notifications';
+import { WhatsAppReminderSender } from './notifications/whatsapp-reminders';
+import { FollowUpsController } from './clinic/followups.controller';
+import { ClinicDirectoryController } from './clinic/directory.controller';
 import { OrgsController } from './orgs/orgs.controller';
 import { PatientsController } from './patients/patients.controller';
 import { PrescriptionsController } from './prescriptions/prescriptions.controller';
@@ -44,6 +47,8 @@ import { UsersController } from './users/users.controller';
     ScheduleModule.forRoot(),
   ],
   controllers: [
+    FollowUpsController,
+    ClinicDirectoryController,
     UsersController,
     AuthController,
     OrgsController,
@@ -73,6 +78,7 @@ import { UsersController } from './users/users.controller';
     RealtimeHub,
     NotificationService,
     ReminderScheduler,
+    WhatsAppReminderSender,
     SubscriptionsService,
     LedgerService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },

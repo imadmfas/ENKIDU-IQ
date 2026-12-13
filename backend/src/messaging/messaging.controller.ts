@@ -162,6 +162,15 @@ export class MessagingController {
   private async mayConverse(a: string, b: string) {
     const [pa, pb] = await Promise.all([this.isProfessional(a), this.isProfessional(b)]);
     if (pa && pb) return true;
+    if ((await this.clinicContact(a)) || (await this.clinicContact(b))) return true;
     return (await this.patientDoctorLink(a, b)) || (await this.patientDoctorLink(b, a));
+  }
+
+  /** The chat contact of a verified clinic that opened public chat may talk to anyone who writes to it. */
+  private async clinicContact(userId: string) {
+    return !!(await this.prisma.organization.findFirst({
+      where: { status: 'VERIFIED', chatEnabled: true, OR: [{ chatContactUserId: userId }, { chatContactUserId: null, createdById: userId }] },
+      select: { id: true },
+    }));
   }
 }

@@ -26,6 +26,7 @@ const demoPersonas = [
   Persona('labTech', Workspace.lab),
   Persona('donor', Workspace.blood),
   Persona('bloodbank', Workspace.blood),
+  Persona('clinicowner', Workspace.orgAdmin),
   Persona('partner2', Workspace.platformAdmin),
   Persona('partner1', Workspace.finance),
 ];

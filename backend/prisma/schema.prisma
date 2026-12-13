@@ -115,18 +115,30 @@ enum OrgRole {
 }
 
 model Organization {
-  id          String             @id @default(uuid()) @db.Uuid
-  type        OrgType
-  nameAr      String             @map("name_ar")
-  nameEn      String?            @map("name_en")
-  governorate String
-  city        String
-  address     String?
-  phone       String?
-  status      VerificationStatus @default(PENDING)
-  createdById String             @map("created_by_id") @db.Uuid
-  verifiedAt  DateTime?          @map("verified_at") @db.Timestamptz
-  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  id                String             @id @default(uuid()) @db.Uuid
+  type              OrgType
+  nameAr            String             @map("name_ar")
+  nameEn            String?            @map("name_en")
+  governorate       String
+  city              String
+  address           String?
+  phone             String?
+  status            VerificationStatus @default(PENDING)
+  /// Public profile: kind of clinic, who it serves, intro, services, hours, map, chat.
+  category          String? // GENERAL | DENTAL | NURSING | COSMETIC | LASER | HAIR_TRANSPLANT | SKIN_CARE | PHYSIO | OTHER
+  audience          String? // ALL | MEN | WOMEN
+  bio               String?
+  hours             String?
+  whatsapp          String?
+  mapUrl            String?            @map("map_url")
+  latitude          Float?
+  longitude         Float?
+  services          Json?
+  chatEnabled       Boolean            @default(false) @map("chat_enabled")
+  chatContactUserId String?            @map("chat_contact_user_id") @db.Uuid
+  createdById       String             @map("created_by_id") @db.Uuid
+  verifiedAt        DateTime?          @map("verified_at") @db.Timestamptz
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
 
   memberships  Membership[]
   appointments Appointment[]
@@ -167,6 +179,8 @@ model Patient {
   id                    String   @id @default(uuid()) @db.Uuid
   enkiduId              String   @unique @map("enkidu_id") // ENK-IQ-XXXX-XXXX (display only, never a credential)
   userId                String?  @unique @map("user_id") @db.Uuid
+  /// Visit reminders on WhatsApp (the patient can turn them off).
+  whatsappReminders     Boolean  @default(true) @map("whatsapp_reminders")
   user                  User?    @relation("PatientAccount", fields: [userId], references: [id])
   firstNameAr           String   @map("first_name_ar")
   lastNameAr            String   @map("last_name_ar")
@@ -360,31 +374,35 @@ enum AppointmentStatus {
 }
 
 model Appointment {
-  id             String            @id @default(uuid()) @db.Uuid
-  patientId      String            @map("patient_id") @db.Uuid
-  patient        Patient           @relation(fields: [patientId], references: [id])
-  doctorUserId   String            @map("doctor_user_id") @db.Uuid
-  orgId          String            @map("org_id") @db.Uuid
-  org            Organization      @relation(fields: [orgId], references: [id])
-  startsAt       DateTime          @map("starts_at") @db.Timestamptz
-  endsAt         DateTime          @map("ends_at") @db.Timestamptz
-  status         AppointmentStatus @default(BOOKED)
-  reason         String?
-  queueNumber    Int?              @map("queue_number")
-  chair          Int? // dental chair number
-  walkIn         Boolean           @default(false) @map("walk_in") // arrived without a booking
-  idempotencyKey String?           @unique @map("idempotency_key")
-  createdById    String            @map("created_by_id") @db.Uuid
-  cancelReason   String?           @map("cancel_reason")
-  reminderSentAt DateTime?         @map("reminder_sent_at") @db.Timestamptz
-  arrivedAt      DateTime?         @map("arrived_at") @db.Timestamptz
-  examStartedAt  DateTime?         @map("exam_started_at") @db.Timestamptz
-  completedAt    DateTime?         @map("completed_at") @db.Timestamptz
-  visitType      String            @default("NEW") @map("visit_type") // NEW | FOLLOW_UP
-  feeIqd         Int?              @map("fee_iqd")
-  paid           Boolean           @default(false)
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  id                  String            @id @default(uuid()) @db.Uuid
+  patientId           String            @map("patient_id") @db.Uuid
+  patient             Patient           @relation(fields: [patientId], references: [id])
+  doctorUserId        String            @map("doctor_user_id") @db.Uuid
+  orgId               String            @map("org_id") @db.Uuid
+  org                 Organization      @relation(fields: [orgId], references: [id])
+  startsAt            DateTime          @map("starts_at") @db.Timestamptz
+  endsAt              DateTime          @map("ends_at") @db.Timestamptz
+  status              AppointmentStatus @default(BOOKED)
+  reason              String?
+  queueNumber         Int?              @map("queue_number")
+  chair               Int? // dental chair number
+  walkIn              Boolean           @default(false) @map("walk_in") // arrived without a booking
+  /// Set when this visit is a follow-up the doctor scheduled at an earlier visit.
+  followUpOfId        String?           @map("follow_up_of_id") @db.Uuid
+  earlyReminderSentAt DateTime?         @map("early_reminder_sent_at") @db.Timestamptz
+  whatsappSentAt      DateTime?         @map("whatsapp_sent_at") @db.Timestamptz
+  idempotencyKey      String?           @unique @map("idempotency_key")
+  createdById         String            @map("created_by_id") @db.Uuid
+  cancelReason        String?           @map("cancel_reason")
+  reminderSentAt      DateTime?         @map("reminder_sent_at") @db.Timestamptz
+  arrivedAt           DateTime?         @map("arrived_at") @db.Timestamptz
+  examStartedAt       DateTime?         @map("exam_started_at") @db.Timestamptz
+  completedAt         DateTime?         @map("completed_at") @db.Timestamptz
+  visitType           String            @default("NEW") @map("visit_type") // NEW | FOLLOW_UP
+  feeIqd              Int?              @map("fee_iqd")
+  paid                Boolean           @default(false)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([doctorUserId, startsAt])
   @@index([patientId, startsAt])

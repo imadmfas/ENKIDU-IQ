@@ -6,6 +6,7 @@ import { AuthUser, CurrentUser, Err, pageParams } from '../common/http';
 import { toBaghdad } from '../common/iraq';
 import { PrismaService } from '../common/prisma.service';
 import { RealtimeHub } from '../messaging/realtime.hub';
+import { WhatsAppReminderSender, weekdayAr } from './whatsapp-reminders';
 
 /**
  * Notifications are stored in-app and pushed over the realtime socket.
@@ -69,6 +70,7 @@ export class ReminderScheduler {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly whatsapp: WhatsAppReminderSender,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -121,16 +123,62 @@ export class ReminderScheduler {
     }
   }
 
+  /**
+   * Visit reminders to the patient (and caregivers):
+   *  - follow-up visits get an early in-app reminder about three days ahead;
+   *  - every booked visit gets an in-app reminder within the last 24 hours;
+   *  - when automatic WhatsApp is configured, the same 24-hour reminder is sent on WhatsApp.
+   */
   async appointments(now: Date) {
-    const soon = await this.prisma.appointment.findMany({
-      where: { status: 'BOOKED', reminderSentAt: null, startsAt: { gt: now, lte: new Date(now.getTime() + 24 * 3600_000) } },
-      include: { patient: { select: { userId: true } } },
+    const include = {
+      patient: { select: { userId: true, firstNameAr: true, phone: true, whatsappReminders: true, user: { select: { phone: true } }, caregivers: { where: { revokedAt: null }, select: { caregiverUserId: true } } } },
+      org: { select: { nameAr: true } },
+    } as const;
+    const recipients = (a: { patient: { userId: string | null; caregivers: { caregiverUserId: string }[] } }) =>
+      [a.patient.userId, ...a.patient.caregivers.map((c) => c.caregiverUserId)].filter((x): x is string => !!x);
+    const when = (d: Date) => {
+      const l = toBaghdad(d);
+      return `${weekdayAr(l.dateStr)} ${l.dateStr} الساعة ${l.hhmm}`;
+    };
+
+    const early = await this.prisma.appointment.findMany({
+      where: { status: 'BOOKED', visitType: 'FOLLOW_UP', earlyReminderSentAt: null, startsAt: { gt: new Date(now.getTime() + 48 * 3600_000), lte: new Date(now.getTime() + 72 * 3600_000) } },
+      include,
       take: 500,
     });
+    for (const a of early) {
+      const claimed = await this.prisma.appointment.updateMany({ where: { id: a.id, earlyReminderSentAt: null }, data: { earlyReminderSentAt: now } });
+      if (!claimed.count) continue;
+      await this.notifications.notifyMany(recipients(a), 'FOLLOW_UP_REMINDER', 'موعد مراجعتك يقترب', `مراجعتك في ${a.org.nameAr} يوم ${when(a.startsAt)}`, { appointmentId: a.id });
+    }
+
+    const soon = await this.prisma.appointment.findMany({
+      where: { status: 'BOOKED', reminderSentAt: null, startsAt: { gt: now, lte: new Date(now.getTime() + 24 * 3600_000) } },
+      include,
+      take: 500,
+    });
+    const doctorNames = new Map<string, string>();
     for (const a of soon) {
       const claimed = await this.prisma.appointment.updateMany({ where: { id: a.id, reminderSentAt: null }, data: { reminderSentAt: now } });
-      if (!claimed.count || !a.patient.userId) continue;
-      await this.notifications.notify(a.patient.userId, 'APPOINTMENT_REMINDER', 'تذكير بموعد', 'لديك موعد خلال الساعات القادمة', { appointmentId: a.id });
+      if (!claimed.count) continue;
+      const followUp = a.visitType === 'FOLLOW_UP';
+      await this.notifications.notifyMany(
+        recipients(a),
+        'APPOINTMENT_REMINDER',
+        followUp ? 'تذكير بموعد المراجعة' : 'تذكير بموعد',
+        `${followUp ? 'مراجعتك' : 'موعدك'} في ${a.org.nameAr} ${when(a.startsAt)}`,
+        { appointmentId: a.id },
+      );
+      const phone = a.patient.phone ?? a.patient.user?.phone;
+      if (!this.whatsapp.enabled || !a.patient.whatsappReminders || !phone || a.whatsappSentAt) continue;
+      if (!doctorNames.has(a.doctorUserId)) {
+        const d = await this.prisma.user.findUnique({ where: { id: a.doctorUserId }, select: { fullNameAr: true } });
+        doctorNames.set(a.doctorUserId, (d?.fullNameAr ?? '').replace(/^د\.\s*/, ''));
+      }
+      const l = toBaghdad(a.startsAt);
+      const sent = await this.whatsapp.send({ phone, patientName: a.patient.firstNameAr, doctorName: doctorNames.get(a.doctorUserId)!, clinicName: a.org.nameAr, date: l.dateStr, time: l.hhmm });
+      if (sent) await this.prisma.appointment.update({ where: { id: a.id }, data: { whatsappSentAt: new Date() } });
     }
   }
+
 }
