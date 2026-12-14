@@ -193,6 +193,13 @@ export class AuthService {
     await this.audit.record({ actorUserId: userId, action: 'SESSION_REVOKE', resourceType: 'session', resourceId: sessionId });
   }
 
+  /** "I lost my phone": sign out every other device at once. */
+  async revokeOthers(userId: string, currentSessionId: string) {
+    const res = await this.prisma.session.updateMany({ where: { userId, revokedAt: null, id: { not: currentSessionId } }, data: { revokedAt: new Date() } });
+    await this.audit.record({ actorUserId: userId, action: 'SESSION_REVOKE_OTHERS', resourceType: 'session', resourceId: currentSessionId, meta: { count: res.count } });
+    return { revoked: res.count };
+  }
+
   listSessions(userId: string) {
     return this.prisma.session.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },

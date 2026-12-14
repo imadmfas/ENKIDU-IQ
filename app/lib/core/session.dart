@@ -27,6 +27,7 @@ const demoPersonas = [
   Persona('donor', Workspace.blood),
   Persona('bloodbank', Workspace.blood),
   Persona('clinicowner', Workspace.orgAdmin),
+  Persona('storeowner', Workspace.orgAdmin),
   Persona('partner2', Workspace.platformAdmin),
   Persona('partner1', Workspace.finance),
 ];
@@ -102,7 +103,11 @@ class Session extends ChangeNotifier {
     await api.pinUnlock(pin);
     locked = false;
     current = null;
-    await refreshMe();
+    try {
+      await refreshMe();
+    } on ApiException catch (e) {
+      if (e.status != 0) rethrow; // offline: keep the cached profile
+    }
     touch();
   }
 
@@ -158,7 +163,7 @@ class Session extends ChangeNotifier {
   List<Workspace> get workspaces {
     final w = <Workspace>[];
     if (doctor != null) w.add(isDentist ? Workspace.dentist : Workspace.doctor);
-    if (orgsWithRoles(['RECEPTIONIST', 'NURSE']).isNotEmpty) w.add(Workspace.frontDesk);
+    if (orgsWithRoles(['RECEPTIONIST', 'NURSE']).any((o) => o['type'] == 'CLINIC' || o['type'] == 'HOSPITAL')) w.add(Workspace.frontDesk);
     if (orgsWithRoles(['PHARMACIST']).isNotEmpty) w.add(Workspace.pharmacy);
     if (orgsWithRoles(['LAB_MANAGER', 'LAB_TECH', 'RADIOLOGIST']).isNotEmpty) w.add(Workspace.lab);
     if (memberships.any((m) => m['role'] == 'ORG_OWNER')) w.add(Workspace.orgAdmin);
@@ -177,6 +182,7 @@ class Session extends ChangeNotifier {
       demoMode = ref['demoOpenAccess'] == true;
     } catch (_) {}
     await api.restore();
+    await api.loadOfflineState();
     autoLockMinutes = int.tryParse(await api.readPref('autolock') ?? '') ?? 5;
     if (api.hasSession) {
       try {
@@ -184,8 +190,8 @@ class Session extends ChangeNotifier {
       } on ApiException catch (e) {
         if (e.code == 'PIN_REQUIRED') {
           locked = true;
-        } else {
-          await api.clear();
+        } else if (e.status != 0) {
+          await api.clear(); // a network cut must not sign the doctor out
         }
       } catch (_) {
         await api.clear();

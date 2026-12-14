@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'devices.dart';
+
 import '../../core/api.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -58,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
         'phone': phone.text,
         'code': code.text.trim(),
         if (name.text.trim().isNotEmpty) 'fullNameAr': name.text.trim(),
-        'deviceLabel': 'Enkidu app',
+        'deviceLabel': deviceLabel(),
       }) as Map<String, dynamic>;
       await session.completeLogin(res);
     } on ApiException catch (e) {
@@ -137,7 +139,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return Column(key: const ValueKey(0), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr(context, 'الدخول برقم الهاتف', 'Sign in with your phone'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        Text(tr(context, 'سنرسل رمز تحقق إلى واتساب', 'We will send a code to WhatsApp')),
+        Text(tr(context, 'سنرسل رمز تحقق من 6 أرقام إلى واتساب', 'We will send a 6-digit code to WhatsApp')),
         const SizedBox(height: 16),
         TextField(
           controller: phone,

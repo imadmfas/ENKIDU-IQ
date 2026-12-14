@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../clinic/directory.dart';
 import '../clinic/follow_ups.dart';
+import '../stores/stores.dart';
 
 /// Organisation owners: create a clinic/pharmacy/lab, see its verification status, manage staff.
 class OrgAdminWorkspace extends StatefulWidget {
@@ -41,7 +42,14 @@ class _OrgAdminWorkspaceState extends State<OrgAdminWorkspace> {
                 subtitle: Text('${(m['org'] as Map)['type']} · ${(m['org'] as Map)['city']}'),
                 trailing: StatusChip((m['org'] as Map)['status'] as String),
                 children: [
-                  if (['CLINIC', 'HOSPITAL'].contains((m['org'] as Map)['type']))
+                  if (isStore(m['org'] as Map))
+                    ListTile(
+                      leading: const Icon(Icons.shopping_bag_rounded, color: EnkColors.teal),
+                      title: Text(tr(context, 'الطلبات والمنتجات والأسعار', 'Orders, products & prices')),
+                      trailing: const Icon(Icons.chevron_left_rounded),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StoreManageScreen(org: m['org'] as Map))),
+                    ),
+                  if (['CLINIC', 'HOSPITAL', 'MEDICAL_SUPPLY', 'BABY_STORE'].contains((m['org'] as Map)['type']))
                     ListTile(
                       leading: const Icon(Icons.storefront_rounded, color: EnkColors.teal),
                       title: Text(tr(context, 'الملف التعريفي العام', 'Public profile')),
@@ -119,7 +127,7 @@ class _MembersState extends State<_Members> {
 
   Future<void> _add(BuildContext context) async {
     final phone = TextEditingController();
-    String role = widget.type == 'PHARMACY' ? 'PHARMACIST' : (widget.type == 'LABORATORY' ? 'LAB_TECH' : 'DOCTOR');
+    String role = widget.type == 'PHARMACY' ? 'PHARMACIST' : (widget.type == 'LABORATORY' ? 'LAB_TECH' : (storeTypes.contains(widget.type) ? 'RECEPTIONIST' : 'DOCTOR'));
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -177,6 +185,8 @@ class _CreateOrgScreenState extends State<CreateOrgScreen> {
                   DropdownMenuItem(value: 'LABORATORY', child: Text(tr(context, 'مختبر', 'Laboratory'))),
                   DropdownMenuItem(value: 'RADIOLOGY', child: Text(tr(context, 'مركز أشعة', 'Radiology centre'))),
                   DropdownMenuItem(value: 'HOSPITAL', child: Text(tr(context, 'مستشفى', 'Hospital'))),
+                  DropdownMenuItem(value: 'MEDICAL_SUPPLY', child: Text(tr(context, 'مكتب مستلزمات طبية', 'Medical supplies office'))),
+                  DropdownMenuItem(value: 'BABY_STORE', child: Text(tr(context, 'محل حليب أطفال', 'Baby formula shop'))),
                 ],
                 onChanged: (v) => setState(() => type = v!),
               ),

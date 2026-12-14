@@ -116,6 +116,18 @@ export class AdminController {
     return { ok: true };
   }
 
+  /**
+   * Lost phone *and* SIM: after verifying the doctor's identity in person or by video call,
+   * the platform signs out every device on the account without suspending it.
+   */
+  @Post('users/:id/revoke-sessions')
+  async revokeAll(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    requirePlatformRole(user, 'PLATFORM_OWNER', 'SUPER_ADMIN');
+    const res = await this.prisma.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.audit.record({ actorUserId: user.id, action: 'USER_SESSIONS_REVOKE', resourceType: 'user', resourceId: id, meta: { count: res.count } });
+    return { revoked: res.count };
+  }
+
   /** Audit metadata (who/what/when) for auditors — never the clinical content itself. */
   @Get('audit')
   async auditLog(@CurrentUser() user: AuthUser, @Query() q: { actorUserId?: string; patientId?: string; action?: string; page?: string }) {

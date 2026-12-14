@@ -97,8 +97,13 @@ export class AuthController {
   }
 
   @Get('sessions')
-  sessions(@CurrentUser() user: AuthUser) {
-    return this.auth.listSessions(user.id);
+  async sessions(@CurrentUser() user: AuthUser) {
+    return (await this.auth.listSessions(user.id)).map((s) => ({ ...s, current: s.id === user.sessionId }));
+  }
+
+  @Post('sessions/revoke-others')
+  revokeOthers(@CurrentUser() user: AuthUser) {
+    return this.auth.revokeOthers(user.id, user.sessionId);
   }
 
   @Delete('sessions/:id')

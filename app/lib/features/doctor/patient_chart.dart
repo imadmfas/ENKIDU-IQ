@@ -10,6 +10,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../clinic/follow_ups.dart';
+import '../imaging/imaging.dart';
 import '../common/chat.dart';
 import '../common/record_views.dart';
 import '../common/rx_pdf.dart';
@@ -34,8 +35,14 @@ class _PatientInvestigations extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(investigationIcon(o['kind'] as String), color: const Color(0xFF0277BD)),
                   title: Text('${o['name']}'),
-                  subtitle: Text([fmtDate(context, o['createdAt']), if (o['resultSummary'] != null) '${o['resultSummary']}'].join(' · ')),
-                  trailing: InvestigationStatusPill(o['status'] as String),
+                  subtitle: Text([fmtDate(context, o['createdAt']), if (o['targetOrgId'] != null) tr(context, 'أُرسل إلى مركز', 'Sent to a centre'), if (o['resultSummary'] != null) '${o['resultSummary']}'].join(' · ')),
+                  trailing: ((o['documentIds'] as List?) ?? const []).isEmpty
+                      ? InvestigationStatusPill(o['status'] as String)
+                      : FilledButton.tonalIcon(
+                          icon: const Icon(Icons.image_search_rounded, size: 18),
+                          label: Text(tr(context, 'الصور (${(o['documentIds'] as List).length})', 'Images (${(o['documentIds'] as List).length})')),
+                          onPressed: () => openOrderStudy(context, patientId, o),
+                        ),
                 ),
             ]),
           );
@@ -121,6 +128,11 @@ class _PatientChartScreenState extends State<PatientChartScreen> {
                   icon: const Icon(Icons.biotech_rounded),
                   label: Text(tr(context, 'طلب فحص', 'Order test')),
                   onPressed: () => orderInvestigation(context, widget.patientId, orgId, () async => setState(() => k = UniqueKey())),
+                ),
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.radar_rounded),
+                  label: Text(tr(context, 'إرسال لمختبر أو مركز أشعة', 'Send to lab / imaging')),
+                  onPressed: () => sendToCentre(context, widget.patientId, orgId, () async => setState(() => k = UniqueKey())),
                 ),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.qr_code_2_rounded),

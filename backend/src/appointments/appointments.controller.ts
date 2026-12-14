@@ -74,6 +74,13 @@ export class AppointmentsController {
         // Serialise bookings per doctor: concurrent inserts racing on an exclusion
         // constraint can deadlock each other instead of failing cleanly.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`appt:${dto.doctorUserId}`}))`;
+        // Queue clinics hand out turn numbers in booking order.
+        let queueNumber: number | undefined;
+        if (profile?.bookingMode === 'QUEUE') {
+          const day = baghdadDayRange(date);
+          const max = await tx.appointment.aggregate({ _max: { queueNumber: true }, where: { doctorUserId: dto.doctorUserId, startsAt: { gte: day.from, lt: day.to } } });
+          queueNumber = (max._max.queueNumber ?? 0) + 1;
+        }
         const a = await tx.appointment.create({
           data: {
             patientId,
@@ -85,6 +92,7 @@ export class AppointmentsController {
             idempotencyKey: dto.idempotencyKey,
             createdById: user.id,
             status,
+            queueNumber,
             feeIqd: profile?.consultationFeeIqd ?? null,
           },
         });

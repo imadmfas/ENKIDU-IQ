@@ -8,6 +8,12 @@ import { canonical } from '../audit/audit.service';
 import { canDonate } from '../blood/blood.controller';
 import { CryptoService } from '../common/crypto.service';
 import { fromBaghdad, toBaghdad } from '../common/iraq';
+import { loadConfig } from '../common/config';
+import { phantomDicom } from './dicom-phantom';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { LedgerService } from '../finance/ledger.service';
 import { PrismaService } from '../common/prisma.service';
 
@@ -23,6 +29,7 @@ export const DEMO_PHONES = {
   donor: '+9647700000009',
   bloodbank: '+9647700000010',
   clinicowner: '+9647700000011',
+  storeowner: '+9647700000012',
 };
 
 export async function seedDemo(prisma: PrismaClient) {
@@ -62,6 +69,7 @@ export async function seedDemo(prisma: PrismaClient) {
       credentialFileIds: [],
     },
   });
+  await prisma.doctorProfile.updateMany({ where: { userId: doctor.id, academicTitle: null }, data: { academicTitle: 'CONSULTANT', whatsappPhone: DEMO_PHONES.doctor } });
   if (!(await prisma.subscription.findFirst({ where: { subscriberUserId: doctor.id } }))) {
     const endsAt = new Date();
     endsAt.setUTCMonth(endsAt.getUTCMonth() + 3);
@@ -117,6 +125,8 @@ export async function seedDemo(prisma: PrismaClient) {
   await seedBloodDemo(prisma, { approverId: p2.id });
   await seedClinicDirectoryDemo(prisma, { clinicId: clinic.id, receptionistId: receptionist.id });
   await seedDemoActivity(prisma, { doctorId: doctor.id, clinicId: clinic.id, pharmacyId: pharmacy.id, patientUserId: patientUser.id, partnerIds: [p1.id, p2.id] });
+  await seedImagingDemo(prisma, { doctorId: doctor.id, clinicId: clinic.id, labId: lab.id, labTechId: labTech.id, patientUserId: patientUser.id });
+  await seedStoresDemo(prisma, { patientUserId: patientUser.id, doctorId: doctor.id, clinicId: clinic.id });
   // After the daily board reset above, which clears the doctor's appointments from today on.
   await seedFollowUpDemo(prisma, { doctorId: doctor.id, clinicId: clinic.id, patientUserId: patientUser.id });
   console.log('Staging demo network ready (synthetic data).');
@@ -671,4 +681,117 @@ async function seedFollowUpDemo(prisma: PrismaClient, ids: { doctorId: string; c
   }
   const ali = await prisma.patient.findUnique({ where: { userId: ids.patientUserId } });
   if (ali) await make(ali.id, 20, 18 * 60 + 40, 'BOOKED');
+}
+
+/**
+ * Imaging centre + orders sent instantly from the clinic: one CT and one MRI study (synthetic
+ * DICOM phantoms) already reported, and orders still waiting at the lab and imaging centre.
+ */
+async function seedImagingDemo(prisma: PrismaClient, ids: { doctorId: string; clinicId: string; labId: string; labTechId: string; patientUserId: string }) {
+  let centre = await prisma.organization.findFirst({ where: { nameAr: 'مركز الرافدين للأشعة والرنين والمفراس (تجريبي)', type: 'RADIOLOGY' } });
+  if (!centre) {
+    centre = await prisma.organization.create({ data: { type: 'RADIOLOGY', nameAr: 'مركز الرافدين للأشعة والرنين والمفراس (تجريبي)', governorate: 'بغداد', city: 'الحارثية', status: 'VERIFIED', verifiedAt: new Date(), createdById: ids.labTechId } });
+  }
+  for (const role of ['ORG_OWNER', 'RADIOLOGIST'] as const) {
+    await prisma.membership.upsert({ where: { orgId_userId_role: { orgId: centre.id, userId: ids.labTechId, role } }, update: { active: true }, create: { orgId: centre.id, userId: ids.labTechId, role } });
+  }
+  const patient = await prisma.patient.findUnique({ where: { userId: ids.patientUserId } });
+  if (!patient) return;
+  const grant = (orgId: string) => prisma.careGrant.create({ data: { patientId: patient.id, granteeUserId: ids.labTechId, orgId, source: 'REFERRAL', expiresAt: new Date(Date.now() + 60 * 86_400_000) } });
+
+  // Files live on the server disk; recreate them if a redeploy wiped the disk.
+  const dir = loadConfig().storageDir;
+  await mkdir(dir, { recursive: true });
+  const ensureFile = async (key: string, kind: 'CT' | 'MR') => {
+    const data = phantomDicom(kind, '2.25.20261214');
+    if (!existsSync(join(dir, key))) await writeFile(join(dir, key), data, { mode: 0o600 });
+    const f = await prisma.fileObject.findFirst({ where: { storageKey: key } });
+    return f ?? prisma.fileObject.create({ data: { ownerUserId: ids.labTechId, storageKey: key, mimeType: 'application/dicom', sizeBytes: data.length, sha256: createHash('sha256').update(data).digest('hex'), purpose: 'MEDICAL_DOCUMENT' } });
+  };
+  const ct = await ensureFile('demo-phantom-head-ct.dcm', 'CT');
+  const mr = await ensureFile('demo-phantom-brain-mr.dcm', 'MR');
+  if (await prisma.investigationOrder.count({ where: { targetOrgId: centre.id } })) return;
+
+  await grant(centre.id);
+  await grant(ids.labId);
+  const doc = (fileId: string, title: string) =>
+    prisma.medicalDocument.create({ data: { patientId: patient.id, kind: 'RADIOLOGY_IMAGE', title, fileId, orgId: centre!.id, uploadedById: ids.labTechId, source: 'CLINICIAN_VERIFIED', studyDate: new Date() } });
+  const d1 = await doc(ct.id, 'مفراس الرأس دون صبغة (صورة تجريبية)');
+  const d2 = await doc(mr.id, 'رنين الدماغ T1 (صورة تجريبية)');
+  await prisma.investigationOrder.createMany({
+    data: [
+      {
+        patientId: patient.id, orderedById: ids.doctorId, orgId: ids.clinicId, targetOrgId: centre.id, kind: 'RADIOLOGY', name: 'مفراس الرأس CT + رنين الدماغ MRI', status: 'RESULT_READY',
+        resultSummary: 'لا نزف حاد ولا تأثير كتلي. بؤرة صغيرة عالية الكثافة في الفص الجداري الأيمن تحتاج متابعة (نتيجة تجريبية).', documentIds: [d1.id, d2.id], resultDocumentId: d1.id,
+      },
+      { patientId: patient.id, orderedById: ids.doctorId, orgId: ids.clinicId, targetOrgId: centre.id, kind: 'RADIOLOGY', name: 'رنين الفقرات القطنية', status: 'ORDERED', urgent: true, notes: 'ألم أسفل الظهر مع تنميل في الساق اليسرى' },
+      { patientId: patient.id, orderedById: ids.doctorId, orgId: ids.clinicId, targetOrgId: ids.labId, kind: 'LAB', name: 'صورة دم كاملة CBC + وظائف الكلى', status: 'ORDERED' },
+    ],
+  });
+}
+
+/** A medical-supplies office and a baby-formula shop with products and an open order. Fictional. */
+async function seedStoresDemo(prisma: PrismaClient, ids: { patientUserId: string; doctorId: string; clinicId: string }) {
+  const owner = await prisma.user.upsert({ where: { phone: DEMO_PHONES.storeowner }, update: {}, create: { phone: DEMO_PHONES.storeowner, fullNameAr: 'صاحب مكتب المستلزمات ومحل الحليب (تجريبي)' } });
+  const stores = [
+    {
+      type: 'MEDICAL_SUPPLY' as const, nameAr: 'مكتب الحكمة للمستلزمات الطبية (تجريبي)', city: 'باب المعظم', lat: 33.3483, lng: 44.3870,
+      bio: 'مستلزمات طبية وجراحية للعيادات والمستشفيات والمنازل: أجهزة قياس، مستهلكات، كراسي متحركة، ومستلزمات أسنان. التوصيل داخل بغداد.',
+      products: [
+        ['جهاز قياس ضغط إلكتروني', 'Omron', 'أجهزة قياس', 'قطعة', 45000],
+        ['جهاز قياس السكر مع 50 شريط', 'Accu-Chek', 'أجهزة قياس', 'علبة', 38000],
+        ['كفوف طبية نتريل (100 قطعة)', null, 'مستهلكات', 'علبة', 9000],
+        ['كمامات طبية ثلاث طبقات (50)', null, 'مستهلكات', 'علبة', 4000],
+        ['سرنجات 5 مل (100)', null, 'مستهلكات', 'كرتون', 12000],
+        ['شاش معقّم 10×10 (100)', null, 'جروح وضمادات', 'علبة', 7500],
+        ['خيوط جراحية 3/0 (12)', null, 'جراحة', 'علبة', 30000],
+        ['جهاز أوكسجين نبضي (Oximeter)', null, 'أجهزة قياس', 'قطعة', 15000],
+        ['كرسي متحرك قابل للطي', null, 'أجهزة ومعدات', 'قطعة', 185000],
+        ['جهاز رذاذ (Nebulizer)', 'Omron', 'أجهزة ومعدات', 'قطعة', 60000],
+      ] as [string, string | null, string, string, number][],
+    },
+    {
+      type: 'BABY_STORE' as const, nameAr: 'محل براعم لحليب الأطفال (تجريبي)', city: 'اليرموك', lat: 33.2985, lng: 44.3432,
+      bio: 'حليب أطفال بجميع المراحل وحليب خاص (خالٍ من اللاكتوز، مضاد للارتجاع، للأطفال الخدّج)، مع رضّاعات وحفاضات. نتأكد من تاريخ الصلاحية في كل علبة.',
+      products: [
+        ['حليب أطفال مرحلة 1 (0–6 أشهر) 400غ', 'Similac', 'مرحلة 1', 'علبة', 18000, '0–6 أشهر'],
+        ['حليب أطفال مرحلة 2 (6–12 شهر) 400غ', 'Similac', 'مرحلة 2', 'علبة', 17500, '6–12 شهر'],
+        ['حليب أطفال مرحلة 3 (1–3 سنوات) 400غ', 'Nan', 'مرحلة 3', 'علبة', 16000, '1–3 سنوات'],
+        ['حليب خالٍ من اللاكتوز 400غ', 'Aptamil', 'حليب خاص', 'علبة', 22000, '0–12 شهر'],
+        ['حليب مضاد للارتجاع AR 400غ', 'Nan', 'حليب خاص', 'علبة', 21000, '0–12 شهر'],
+        ['حليب للخدّج Pre 400غ', 'Aptamil', 'حليب خاص', 'علبة', 26000, 'الخدّج'],
+        ['رضّاعة زجاج 240 مل', 'Philips Avent', 'مستلزمات', 'قطعة', 9000, null],
+        ['حفاضات مقاس 3 (60)', 'Pampers', 'حفاضات', 'كيس', 15000, '6–10 كغ'],
+      ] as [string, string | null, string, string, number, string | null][],
+    },
+  ];
+  for (const st of stores) {
+    let org = await prisma.organization.findFirst({ where: { nameAr: st.nameAr, type: st.type } });
+    if (!org) {
+      org = await prisma.organization.create({
+        data: {
+          type: st.type, nameAr: st.nameAr, governorate: 'بغداد', city: st.city, address: `${st.city} (عنوان تجريبي)`, status: 'VERIFIED', verifiedAt: new Date(), createdById: owner.id,
+          category: st.type, audience: 'ALL', bio: st.bio, hours: 'يوميًا ٩:٠٠ صباحًا–١٠:٠٠ مساءً', latitude: st.lat, longitude: st.lng, landmark: 'قرب الساحة العامة (تجريبي)',
+          phone: DEMO_PHONES.storeowner, whatsapp: DEMO_PHONES.storeowner, chatEnabled: true, chatContactUserId: owner.id,
+          services: [{ name: 'توصيل داخل بغداد', priceIqd: 5000, note: null }, { name: 'استلام من المحل', priceIqd: 0, note: null }],
+        },
+      });
+      await prisma.membership.create({ data: { orgId: org.id, userId: owner.id, role: 'ORG_OWNER' } });
+      for (const [name, brand, category, unit, priceIqd, ageRange] of st.products as [string, string | null, string, string, number, string | null | undefined][]) {
+        await prisma.storeProduct.create({ data: { orgId: org.id, name, brand, category, unit, priceIqd, ageRange: ageRange ?? null, inStock: !name.includes('Pre') } });
+      }
+    }
+    if (!(await prisma.storeOrder.count({ where: { orgId: org.id } }))) {
+      const products = await prisma.storeProduct.findMany({ where: { orgId: org.id, inStock: true }, take: 2, orderBy: { priceIqd: 'asc' } });
+      const items = products.map((p, i) => ({ productId: p.id, name: p.name, priceIqd: p.priceIqd, qty: i + 1 }));
+      const byClinic = st.type === 'MEDICAL_SUPPLY';
+      await prisma.storeOrder.create({
+        data: {
+          orderNumber: `ENK-S-DEMO-${randomBytes(2).toString('hex').toUpperCase()}`, orgId: org.id, buyerUserId: byClinic ? ids.doctorId : ids.patientUserId, buyerOrgId: byClinic ? ids.clinicId : null,
+          items, totalIqd: items.reduce((t, i) => t + i.priceIqd * i.qty, 0), fulfilment: byClinic ? 'DELIVERY' : 'PICKUP', address: byClinic ? 'المنصور — عيادة الرافدين (تجريبي)' : null,
+          phone: byClinic ? DEMO_PHONES.doctor : DEMO_PHONES.patient, note: byClinic ? 'يرجى التوصيل قبل الساعة الرابعة عصرًا' : null,
+        },
+      });
+    }
+  }
 }

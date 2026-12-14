@@ -93,6 +93,8 @@ enum OrgType {
   RADIOLOGY
   HOSPITAL
   BLOOD_BANK
+  MEDICAL_SUPPLY // medical supplies office
+  BABY_STORE // baby formula and infant-care shop
 }
 
 enum VerificationStatus {
@@ -134,6 +136,7 @@ model Organization {
   latitude          Float?
   longitude         Float?
   services          Json?
+  landmark          String? // nearest landmark (أقرب نقطة دالة)
   chatEnabled       Boolean            @default(false) @map("chat_enabled")
   chatContactUserId String?            @map("chat_contact_user_id") @db.Uuid
   createdById       String             @map("created_by_id") @db.Uuid
@@ -335,6 +338,13 @@ model DoctorProfile {
   autoAcceptBookings   Boolean            @default(true) @map("auto_accept_bookings")
   chairs               Int                @default(2) // dental chairs in the clinic
   shareReasonWithStaff Boolean            @default(false) @map("share_reason_with_staff")
+  /// PRACTITIONER (ممارس) | SPECIALIST (أخصائي) | CONSULTANT (استشاري)
+  academicTitle        String?            @map("academic_title")
+  whatsappPhone        String?            @map("whatsapp_phone")
+  /// TIMED: patients pick an hour. QUEUE: patients pick a day and get a turn number (first come, first served).
+  bookingMode          String             @default("TIMED") @map("booking_mode")
+  /// Typed credential documents: [{ kind: SYNDICATE_ID | PRACTICE_LICENSE | BOARD_CERTIFICATE | NATIONAL_ID | OTHER, fileId }]
+  credentialDocs       Json?              @map("credential_docs")
   verificationStatus   VerificationStatus @default(PENDING) @map("verification_status")
   verificationNote     String?            @map("verification_note")
   verifiedById         String?            @map("verified_by_id") @db.Uuid
@@ -910,11 +920,17 @@ model InvestigationOrder {
   status           InvestigationStatus @default(ORDERED)
   resultSummary    String?             @map("result_summary")
   resultDocumentId String?             @map("result_document_id") @db.Uuid
+  /// Lab or imaging centre the order was sent to (instant delivery to its staff).
+  targetOrgId      String?             @map("target_org_id") @db.Uuid
+  notes            String?
+  /// Images / DICOM slices / report files the centre attached.
+  documentIds      String[]            @map("document_ids") @db.Uuid
   createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([orderedById, status])
   @@index([patientId, createdAt])
+  @@index([targetOrgId, status])
   @@map("investigation_orders")
 }
 
@@ -1119,4 +1135,60 @@ model BloodInventory {
 
   @@id([orgId, bloodType])
   @@map("blood_inventory")
+}
+
+// ───────────────────────────── Stores ─────────────────────────────
+
+/// A product sold by a medical-supplies office or a baby-formula shop.
+model StoreProduct {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  name        String
+  brand       String?
+  category    String? // e.g. حليب مرحلة 1، مستلزمات جراحية، أجهزة قياس
+  unit        String? // علبة، كرتون، قطعة
+  priceIqd    Int      @map("price_iqd")
+  inStock     Boolean  @default(true) @map("in_stock")
+  description String?
+  ageRange    String?  @map("age_range") // infant formula stage, e.g. 0–6 أشهر
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([orgId, active])
+  @@map("store_products")
+}
+
+enum StoreOrderStatus {
+  PENDING
+  CONFIRMED
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+/// An order placed by a patient or a clinic; paid in cash on delivery or pickup for now.
+model StoreOrder {
+  id             String           @id @default(uuid()) @db.Uuid
+  orderNumber    String           @unique @map("order_number")
+  orgId          String           @map("org_id") @db.Uuid
+  buyerUserId    String           @map("buyer_user_id") @db.Uuid
+  buyerOrgId     String?          @map("buyer_org_id") @db.Uuid // ordering on behalf of a clinic
+  items          Json // [{ productId, name, priceIqd, qty }]
+  totalIqd       Int              @map("total_iqd")
+  status         StoreOrderStatus @default(PENDING)
+  fulfilment     String           @default("PICKUP") // PICKUP | DELIVERY
+  address        String?
+  phone          String
+  note           String?
+  payment        String           @default("CASH") // CASH (on delivery / pickup); card later
+  cancelReason   String?          @map("cancel_reason")
+  idempotencyKey String?          @unique @map("idempotency_key")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([orgId, status, createdAt])
+  @@index([buyerUserId, createdAt])
+  @@map("store_orders")
 }

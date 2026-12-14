@@ -7,7 +7,7 @@ import { AuthUser, CurrentUser, Err, pageParams, Public } from '../common/http';
 import { normalizeIraqiMobile } from '../common/iraq';
 import { PrismaService, isUniqueViolation } from '../common/prisma.service';
 
-export const CLINIC_CATEGORIES = ['GENERAL', 'DENTAL', 'NURSING', 'COSMETIC', 'LASER', 'HAIR_TRANSPLANT', 'SKIN_CARE', 'PHYSIO', 'OTHER'] as const;
+export const CLINIC_CATEGORIES = ['GENERAL', 'DENTAL', 'NURSING', 'COSMETIC', 'LASER', 'HAIR_TRANSPLANT', 'SKIN_CARE', 'PHYSIO', 'MEDICAL_SUPPLY', 'BABY_STORE', 'OTHER'] as const;
 export const AUDIENCES = ['ALL', 'MEN', 'WOMEN'] as const;
 
 class ServiceDto {
@@ -23,6 +23,7 @@ class ProfileDto {
   @IsOptional() @IsString() @MaxLength(20) phone?: string;
   @IsOptional() @IsString() @MaxLength(20) whatsapp?: string;
   @IsOptional() @IsString() @MaxLength(300) address?: string;
+  @IsOptional() @IsString() @MaxLength(200) landmark?: string;
   @IsOptional() @IsString() @MaxLength(500) mapUrl?: string;
   @IsOptional() @IsLatitude() latitude?: number;
   @IsOptional() @IsLongitude() longitude?: number;
@@ -34,7 +35,7 @@ class ProfileDto {
 const PUBLIC_SELECT = {
   id: true, type: true, nameAr: true, nameEn: true, governorate: true, city: true, address: true, phone: true,
   category: true, audience: true, bio: true, hours: true, whatsapp: true, mapUrl: true, latitude: true, longitude: true,
-  services: true, chatEnabled: true,
+  services: true, chatEnabled: true, landmark: true,
 } as const;
 
 function mapsLink(o: { mapUrl: string | null; latitude: number | null; longitude: number | null }) {
@@ -62,7 +63,7 @@ export class ClinicDirectoryController {
     const { skip, take, page } = pageParams(q);
     const where = {
       status: 'VERIFIED' as const,
-      type: { in: ['CLINIC' as const, 'HOSPITAL' as const] },
+      type: { in: ['CLINIC' as const, 'HOSPITAL' as const, 'MEDICAL_SUPPLY' as const, 'BABY_STORE' as const] },
       ...(q.category && (CLINIC_CATEGORIES as readonly string[]).includes(q.category) ? { category: q.category } : { category: { not: null } }),
       ...(q.governorate ? { governorate: q.governorate } : {}),
       ...(q.audience === 'MEN' || q.audience === 'WOMEN' ? { audience: { in: [q.audience, 'ALL'] } } : {}),
@@ -141,6 +142,7 @@ export class ClinicDirectoryController {
         phone: phone ?? org.phone,
         whatsapp,
         address: dto.address?.trim() || org.address,
+        landmark: dto.landmark?.trim() || null,
         mapUrl: dto.mapUrl || null,
         latitude: dto.latitude ?? null,
         longitude: dto.longitude ?? null,

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/session.dart';
 import '../../core/ui.dart';
+import '../imaging/imaging.dart';
 import '../common/record_views.dart';
 import '../common/scan_input.dart';
 import '../patient/patient_profile.dart';
@@ -26,6 +27,7 @@ class _LabWorkspaceState extends State<LabWorkspace> {
     orgId ??= orgs.first['id'] as String;
     return PageBody(children: [
       if (orgs.length > 1) DropdownButtonFormField<String>(initialValue: orgId, items: [for (final o in orgs) DropdownMenuItem(value: o['id'] as String, child: Text('${o['nameAr']}'))], onChanged: (v) => setState(() => orgId = v)),
+      Section(title: tr(context, 'الطلبات الواردة من الأطباء', 'Orders from doctors'), child: CentreInbox(key: ValueKey(orgId), orgId: orgId!)),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(20),

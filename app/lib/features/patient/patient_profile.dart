@@ -11,10 +11,12 @@ import 'privacy.dart';
 
 /// Demographics form used for one's own record and for dependants.
 class DemographicsForm extends StatefulWidget {
-  const DemographicsForm({super.key, required this.onSubmit, required this.submitLabel, this.extra});
+  const DemographicsForm({super.key, required this.onSubmit, required this.submitLabel, this.extra, this.initialName, this.requireGovernorate = false});
   final Future<void> Function(Map<String, dynamic>) onSubmit;
   final String submitLabel;
   final Widget? extra;
+  final String? initialName;
+  final bool requireGovernorate;
   @override
   State<DemographicsForm> createState() => _DemographicsFormState();
 }
@@ -27,6 +29,16 @@ class _DemographicsFormState extends State<DemographicsForm> {
   String? gov;
   String? blood;
   bool busy = false;
+  bool ageOnly = false;
+  final age = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final parts = (widget.initialName ?? '').replaceAll(RegExp(r'\(.*?\)'), '').trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+    if (parts.isNotEmpty) first.text = parts.first;
+    if (parts.length > 1) last.text = parts.sublist(1).join(' ');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,14 +55,22 @@ class _DemographicsFormState extends State<DemographicsForm> {
         onSelectionChanged: (v) => setState(() => sex = v.first),
       ),
       const SizedBox(height: 12),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.cake_outlined),
-        label: Text(birth == null ? tr(context, 'تاريخ الميلاد', 'Date of birth') : dateStr(birth!)),
-        onPressed: () async {
-          final d = await showDatePicker(context: context, firstDate: DateTime(1900), lastDate: DateTime.now(), initialDate: birth ?? DateTime(1990), initialEntryMode: DatePickerEntryMode.input);
-          if (d != null) setState(() => birth = d);
-        },
-      ),
+      Row(children: [
+        Expanded(
+          child: ageOnly
+              ? TextField(controller: age, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr(context, 'العمر بالسنوات', 'Age in years'), prefixIcon: const Icon(Icons.cake_outlined)))
+              : OutlinedButton.icon(
+                  icon: const Icon(Icons.cake_outlined),
+                  label: Text(birth == null ? tr(context, 'تاريخ الميلاد', 'Date of birth') : dateStr(birth!)),
+                  onPressed: () async {
+                    final d = await showDatePicker(context: context, firstDate: DateTime(1900), lastDate: DateTime.now(), initialDate: birth ?? DateTime(1990), initialEntryMode: DatePickerEntryMode.input);
+                    if (d != null) setState(() => birth = d);
+                  },
+                ),
+        ),
+        const SizedBox(width: 8),
+        FilterChip(label: Text(tr(context, 'العمر فقط', 'Age only')), selected: ageOnly, onSelected: (v) => setState(() => ageOnly = v)),
+      ]),
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         initialValue: gov,
@@ -71,8 +91,13 @@ class _DemographicsFormState extends State<DemographicsForm> {
         onPressed: busy
             ? null
             : () async {
-                if (first.text.trim().length < 2 || last.text.trim().length < 2 || birth == null) {
-                  toast(context, tr(context, 'أكمل الاسم وتاريخ الميلاد', 'Complete name and date of birth'), error: true);
+                final years = int.tryParse(age.text.trim());
+                if (first.text.trim().length < 2 || last.text.trim().length < 2 || (ageOnly ? (years == null || years > 120) : birth == null)) {
+                  toast(context, tr(context, 'أكمل الاسم والعمر أو تاريخ الميلاد', 'Complete name and age or date of birth'), error: true);
+                  return;
+                }
+                if (widget.requireGovernorate && gov == null) {
+                  toast(context, tr(context, 'اختر محافظتك لعرض أقرب الأطباء والصيدليات', 'Choose your governorate'), error: true);
                   return;
                 }
                 setState(() => busy = true);
@@ -80,7 +105,7 @@ class _DemographicsFormState extends State<DemographicsForm> {
                   'firstNameAr': first.text.trim(),
                   'lastNameAr': last.text.trim(),
                   'sex': sex,
-                  'birthDate': dateStr(birth!),
+                  if (ageOnly) 'ageYears': years else 'birthDate': dateStr(birth!),
                   'governorate': ?gov,
                   'bloodType': ?blood,
                 });
@@ -92,21 +117,70 @@ class _DemographicsFormState extends State<DemographicsForm> {
   }
 }
 
-class PatientSetup extends StatelessWidget {
+class PatientSetup extends StatefulWidget {
   const PatientSetup({super.key});
+  @override
+  State<PatientSetup> createState() => _PatientSetupState();
+}
+
+class _PatientSetupState extends State<PatientSetup> {
+  final allergies = <String>{};
+  bool none = false;
+  static const common = ['البنسلين', 'الأسبرين', 'السلفا', 'الإيبوبروفين', 'المكسرات', 'البيض'];
+
   @override
   Widget build(BuildContext context) {
     final s = context.read<Session>();
     return PageBody(maxWidth: 560, children: [
-      EmptyState(icon: Icons.badge_outlined, title: tr(context, 'أنشئ سجلك الصحي', 'Create your health record'), body: tr(context, 'سيحصل سجلك على رقم إنكيدو دائم. إن كانت عيادة قد سجّلتك مسبقًا برقم هاتفك فسيُربط سجلك تلقائيًّا.', 'You will get a permanent Enkidu ID. If a clinic already registered you with this phone, that record will be linked.')),
+      EmptyState(icon: Icons.badge_outlined, title: tr(context, 'أنشئ سجلك الصحي — أقل من دقيقة', 'Create your health record — under a minute'), body: tr(context, 'سيحصل سجلك على رقم إنكيدو دائم. إن كانت عيادة قد سجّلتك مسبقًا برقم هاتفك فسيُربط سجلك تلقائيًّا.', 'You will get a permanent Enkidu ID. If a clinic already registered you with this phone, that record will be linked.')),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: DemographicsForm(
+            initialName: s.me?['fullNameAr'] as String?,
+            requireGovernorate: true,
             submitLabel: tr(context, 'إنشاء السجل', 'Create record'),
+            extra: Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(tr(context, 'هل لديك حساسية من دواء أو طعام؟ (اختياري)', 'Any drug or food allergy? (optional)'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  FilterChip(label: Text(tr(context, 'لا توجد', 'None')), selected: none, onSelected: (v) => setState(() {
+                        none = v;
+                        if (v) allergies.clear();
+                      })),
+                  for (final a in common)
+                    FilterChip(label: Text(a), selected: allergies.contains(a), onSelected: (v) => setState(() {
+                          v ? allergies.add(a) : allergies.remove(a);
+                          if (v) none = false;
+                        })),
+                ]),
+              ]),
+            ),
             onSubmit: (body) async {
               final r = await guard(context, () => s.api.post('/patients/me', body));
-              if (r != null) await s.refreshMe();
+              if (r == null) return;
+              for (final a in allergies) {
+                await s.api.post('/patients/${(r as Map)['id']}/allergies', {'substance': a, 'severity': 'MODERATE'});
+              }
+              await s.refreshMe();
+              if (!context.mounted) return;
+              final add = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  icon: const Icon(Icons.family_restroom_rounded, size: 36),
+                  title: Text(tr(c, 'أُنشئ سجلك ✓', 'Record created ✓')),
+                  content: Text(tr(c, 'هل تريد إضافة أفراد عائلتك (الوالدين أو الأبناء) لتحجز لهم من حسابك نفسه؟', 'Add family members (parents or children) to book for them from this account?')),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr(c, 'لاحقًا', 'Later'))),
+                    FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr(c, 'إضافة الآن', 'Add now'))),
+                  ],
+                ),
+              );
+              if (add == true && context.mounted) {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const DependentsScreen()));
+              }
             },
           ),
         ),

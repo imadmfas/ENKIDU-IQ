@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/devices.dart';
+
+import '../../core/api.dart';
 import '../../core/session.dart';
+import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../admin/admin_workspace.dart';
 import '../common/notifications_screen.dart';
@@ -97,6 +101,7 @@ class HomeShell extends StatelessWidget {
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700))),
               PopupMenuItem(value: 'lang', child: ListTile(leading: const Icon(Icons.translate), title: Text(s.locale.languageCode == 'ar' ? 'English' : 'العربية'))),
+              PopupMenuItem(value: 'devices', child: ListTile(leading: const Icon(Icons.devices_rounded), title: Text(tr(context, 'أجهزتي والأمان', 'My devices')))),
               PopupMenuItem(
                 value: 'out',
                 child: ListTile(
@@ -107,6 +112,7 @@ class HomeShell extends StatelessWidget {
             ],
             onSelected: (v) {
               if (v == 'lang') s.toggleLocale();
+              if (v == 'devices') Navigator.push(context, MaterialPageRoute(builder: (_) => const DevicesScreen()));
               if (v == 'out') s.signOut();
             },
           ),
@@ -137,7 +143,37 @@ class HomeShell extends StatelessWidget {
               )
             : null,
       ),
-      body: Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => s.touch(), child: KeyedSubtree(key: ValueKey(w), child: body)),
+      body: Column(children: [
+        ValueListenableBuilder<OfflineState>(
+          valueListenable: s.api.offline,
+          builder: (context, o, _) {
+            if (!o.offline && o.pending == 0) return const SizedBox.shrink();
+            return Material(
+              color: o.offline ? const Color(0xFFFFF4E5) : const Color(0xFFE8F5E9),
+              child: InkWell(
+                onTap: s.api.syncNow,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Row(children: [
+                    Icon(o.offline ? Icons.cloud_off_rounded : Icons.cloud_sync_rounded, size: 20, color: o.offline ? const Color(0xFFB54708) : EnkColors.success),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        o.offline
+                            ? tr(context, 'تعمل دون إنترنت — تعرض آخر نسخة محفوظة${o.pending > 0 ? '، و${o.pending} عملية بانتظار الرفع' : ''}', 'Offline — showing the last saved copy${o.pending > 0 ? ', ${o.pending} pending' : ''}')
+                            : tr(context, 'عاد الاتصال — جارٍ رفع ${o.pending} عملية…', 'Back online — uploading ${o.pending}…'),
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(tr(context, 'مزامنة', 'Sync'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            );
+          },
+        ),
+        Expanded(child: Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => s.touch(), child: KeyedSubtree(key: ValueKey(w), child: body))),
+      ]),
     );
   }
 }

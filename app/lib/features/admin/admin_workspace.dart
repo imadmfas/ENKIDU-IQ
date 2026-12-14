@@ -42,7 +42,9 @@ class _DoctorQueueState extends State<_DoctorQueue> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text('${(d['user'] as Map)['fullNameAr']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 KeyValue(tr(context, 'الهاتف', 'Phone'), '${(d['user'] as Map)['phone']}'),
-                KeyValue(tr(context, 'الاختصاص', 'Specialty'), '${d['specialty']}'),
+                KeyValue(tr(context, 'الاختصاص', 'Specialty'), '${d['specialty']}${d['subspecialty'] != null ? ' — ${d['subspecialty']}' : ''}'),
+                KeyValue(tr(context, 'اللقب العلمي', 'Title'), switch (d['academicTitle']) { 'PRACTITIONER' => tr(context, 'ممارس', 'Practitioner'), 'SPECIALIST' => tr(context, 'أخصائي', 'Specialist'), 'CONSULTANT' => tr(context, 'استشاري', 'Consultant'), _ => '—' }),
+                KeyValue(tr(context, 'واتساب', 'WhatsApp'), '${d['whatsappPhone'] ?? '—'}'),
                 KeyValue(tr(context, 'رقم الإجازة', 'Licence'), '${d['licenseNumber']}'),
                 KeyValue(tr(context, 'هوية النقابة', 'Syndicate'), '${d['syndicateNumber'] ?? '—'}'),
                 KeyValue(tr(context, 'المحافظة', 'Governorate'), '${d['governorate']}'),
@@ -51,9 +53,9 @@ class _DoctorQueueState extends State<_DoctorQueue> {
                   for (final (i, f) in (d['credentialFileIds'] as List).indexed)
                     ActionChip(
                       avatar: const Icon(Icons.description_outlined, size: 18),
-                      label: Text(tr(context, 'مرفق ${i + 1}', 'File ${i + 1}')),
+                      label: Text(_docLabel(context, d, '$f') ?? tr(context, 'مرفق ${i + 1}', 'File ${i + 1}')),
                       onPressed: () async {
-                        final bytes = await guard(context, () => api.download(f as String));
+                        final bytes = await guard(context, () => api.download(f));
                         if (bytes != null && context.mounted) {
                           await showDialog(context: context, builder: (_) => Dialog(child: InteractiveViewer(child: Image.memory(bytes, errorBuilder: (_, _, _) => Padding(padding: const EdgeInsets.all(24), child: Text(tr(context, 'ملف PDF — حمّله من النسخة المكتبية للعرض', 'PDF file — open from the desktop build')))))));
                         }
@@ -149,4 +151,18 @@ class _Stats extends StatelessWidget {
       },
     );
   }
+}
+
+String? _docLabel(BuildContext context, Map<String, dynamic> d, String fileId) {
+  for (final x in ((d['credentialDocs'] as List?) ?? const [])) {
+    if ((x as Map)['fileId'] != fileId) continue;
+    return switch (x['kind']) {
+      'SYNDICATE_ID' => tr(context, 'هوية النقابة', 'Syndicate ID'),
+      'PRACTICE_LICENSE' => tr(context, 'إجازة الممارسة', 'Practice licence'),
+      'BOARD_CERTIFICATE' => tr(context, 'شهادة الاختصاص', 'Board certificate'),
+      'NATIONAL_ID' => tr(context, 'الهوية/الجواز', 'ID / passport'),
+      _ => null,
+    };
+  }
+  return null;
 }

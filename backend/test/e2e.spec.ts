@@ -636,6 +636,104 @@ describe('clinic directory (nursing, cosmetic, laser, hair, skin)', () => {
   });
 });
 
+describe('doctor onboarding, queue booking, imaging orders, stores, lost device', () => {
+  it('requires the syndicate ID and practice licence, stores title, WhatsApp and email', async () => {
+    const api = await login(fakePhone(), 'د. منضم جديد');
+    const f1 = (await api.upload('CREDENTIAL', PDF).expect(201)).body.id;
+    const f2 = (await api.upload('CREDENTIAL', PDF).expect(201)).body.id;
+    const base = { kind: 'DOCTOR', specialty: 'جراحة عامة', subspecialty: 'جراحة المناظير', licenseNumber: 'LIC-ON-1', governorate: 'الأنبار', academicTitle: 'CONSULTANT', whatsappPhone: '07701239876', email: 'dr.new@example.com', bookingMode: 'QUEUE' };
+    const r1 = await api.put('/doctors/me/profile', { ...base, credentialDocs: [{ kind: 'SYNDICATE_ID', fileId: f1 }] }).expect(400);
+    expect(r1.body.code ?? r1.body.error?.code).toBe('CREDENTIAL_DOCS_MISSING');
+    const ok = (await api.put('/doctors/me/profile', { ...base, credentialDocs: [{ kind: 'SYNDICATE_ID', fileId: f1 }, { kind: 'PRACTICE_LICENSE', fileId: f2 }] }).expect(200)).body;
+    expect(ok.academicTitle).toBe('CONSULTANT');
+    expect(ok.whatsappPhone).toBe('+9647701239876');
+    expect(ok.credentialFileIds).toHaveLength(2);
+    expect(ok.verificationStatus).toBe('PENDING');
+    expect((await api.get('/me').expect(200)).body.email).toBe('dr.new@example.com');
+  });
+
+  it('queue clinics give the patient a turn number instead of an hour', async () => {
+    const d = await makeDoctor('د. طابور');
+    const clinic = await makeOrg(d.api, 'CLINIC', 'عيادة الطابور');
+    await d.api.post(`/orgs/${clinic}/members`, { phone: (await d.api.get('/me')).body.phone, role: 'DOCTOR' }).expect(201);
+    const prof = (await d.api.get('/doctors/me/profile').expect(200)).body;
+    const again = (await d.api.put('/doctors/me/profile', { kind: prof.kind, specialty: prof.specialty, licenseNumber: prof.licenseNumber, governorate: prof.governorate, credentialFileIds: prof.credentialFileIds, bookingMode: 'QUEUE' }).expect(200)).body;
+    expect(again.verificationStatus).toBe('VERIFIED'); // booking mode is not a credential
+    await d.api.put('/doctors/me/availability', { orgId: clinic, items: [{ weekday: tomorrow.weekday, startMinute: 16 * 60, endMinute: 20 * 60, slotMinutes: 15 }] }).expect(200);
+    const s1 = (await pat1.get(`/public/doctors/${d.id}/slots?orgId=${clinic}&date=${tomorrow.dateStr}`).expect(200)).body;
+    expect(s1.mode).toBe('QUEUE');
+    expect(s1.slots).toHaveLength(1);
+    expect(s1.slots[0]).toMatchObject({ queue: true, window: '16:00–20:00', nextTurn: 1, remaining: 16 });
+    const a1 = (await pat1.post('/appointments', { doctorUserId: d.id, orgId: clinic, startsAt: s1.slots[0].startsAt, idempotencyKey: key() }).expect(201)).body;
+    expect(a1.queueNumber).toBe(1);
+    const s2 = (await pat2.get(`/public/doctors/${d.id}/slots?orgId=${clinic}&date=${tomorrow.dateStr}`).expect(200)).body;
+    expect(s2.slots[0]).toMatchObject({ nextTurn: 2, remaining: 15, estimatedTime: '16:15' });
+    const a2 = (await pat2.post('/appointments', { doctorUserId: d.id, orgId: clinic, startsAt: s2.slots[0].startsAt, idempotencyKey: key() }).expect(201)).body;
+    expect(a2.queueNumber).toBe(2);
+  });
+
+  it('sends a lab/imaging order instantly to the centre, which attaches DICOM images and the report', async () => {
+    const w = (await rec2.post('/clinic/walk-in', { orgId: clinicY, doctorUserId: docBId, patient: { firstNameAr: 'مها', lastNameAr: 'ياسين', sex: 'FEMALE', ageYears: 44 } }).expect(201)).body;
+    const centres = (await docB.get('/investigations/centres?kind=LAB').expect(200)).body;
+    expect(centres.map((c: { id: string }) => c.id)).toContain(lab);
+    const o = (await docB.post(`/patients/${w.patientId}/investigations`, { orgId: clinicY, kind: 'LAB', name: 'CBC', urgent: true, targetOrgId: lab, notes: 'فقر دم؟' }).expect(201)).body;
+    await docB.post(`/patients/${w.patientId}/investigations`, { orgId: clinicY, kind: 'LAB', name: 'x', targetOrgId: clinicX }).expect(400);
+    const inbox = (await labTech.get(`/orgs/${lab}/incoming-investigations`).expect(200)).body;
+    const row = inbox.find((x: { id: string }) => x.id === o.id);
+    expect(row.patient.firstNameAr).toBe('مها');
+    expect(row.urgent).toBe(true);
+    await pat1.get(`/orgs/${lab}/incoming-investigations`).expect(403);
+    // The centre uploads a DICOM slice and attaches it to the order.
+    const dcm = Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), Buffer.alloc(64)]);
+    const file = (await labTech.upload('MEDICAL_DOCUMENT', dcm, 'slice.dcm').expect(201)).body;
+    expect(file.mimeType).toBe('application/dicom');
+    const doc = (await labTech.post(`/patients/${w.patientId}/documents`, { fileId: file.id, kind: 'RADIOLOGY_IMAGE', title: 'شريحة', orgId: lab }).expect(201)).body;
+    const done = (await labTech.patch(`/investigations/${o.id}`, { documentIds: [doc.id], resultSummary: 'Hb 10.9' }).expect(200)).body;
+    expect(done.status).toBe('RESULT_READY');
+    expect(done.documentIds).toEqual([doc.id]);
+    await docB.get(`/files/${file.id}`).expect(200);
+  });
+
+  it('medical-supply and baby-formula shops take orders; buyers can only cancel pending ones', async () => {
+    const owner = await login(fakePhone(), 'صاحب محل حليب');
+    const store = await makeOrg(owner, 'BABY_STORE', 'محل حليب تجريبي');
+    const p1 = (await owner.post(`/stores/${store}/products`, { name: 'حليب مرحلة 1', priceIqd: 18000, ageRange: '0–6 أشهر' }).expect(201)).body;
+    const p2 = (await owner.post(`/stores/${store}/products`, { name: 'حليب خدّج', priceIqd: 26000, inStock: false }).expect(201)).body;
+    await pat1.post(`/stores/${store}/products`, { name: 'xx', priceIqd: 1 }).expect(403);
+    const cat = (await new Api(app).get(`/public/stores/${store}/products`).expect(200)).body;
+    expect(cat).toHaveLength(2);
+    await pat1.post(`/stores/${store}/orders`, { items: [{ productId: p2.id, qty: 1 }], fulfilment: 'PICKUP', phone: '07701112222' }).expect(409);
+    await pat1.post(`/stores/${store}/orders`, { items: [{ productId: p1.id, qty: 1 }], fulfilment: 'DELIVERY', phone: '07701112222' }).expect(400);
+    const o = (await pat1.post(`/stores/${store}/orders`, { items: [{ productId: p1.id, qty: 2 }], fulfilment: 'DELIVERY', address: 'الفلوجة', phone: '07701112222', idempotencyKey: key() }).expect(201)).body;
+    expect(o.totalIqd).toBe(36000);
+    const incoming = (await owner.get(`/stores/${store}/orders`).expect(200)).body;
+    expect(incoming[0].buyerName).toBe('مريض أول');
+    await owner.patch(`/stores/orders/${o.id}`, { status: 'DELIVERED' }).expect(409);
+    await owner.patch(`/stores/orders/${o.id}`, { status: 'CONFIRMED' }).expect(200);
+    await pat1.patch(`/stores/orders/${o.id}`, { status: 'CANCELLED' }).expect(403);
+    await owner.patch(`/stores/orders/${o.id}`, { status: 'OUT_FOR_DELIVERY' }).expect(200);
+    await owner.patch(`/stores/orders/${o.id}`, { status: 'DELIVERED' }).expect(200);
+    const mine = (await pat1.get('/me/store-orders').expect(200)).body;
+    expect(mine.find((x: { id: string }) => x.id === o.id).status).toBe('DELIVERED');
+    await owner.put(`/orgs/${store}/profile`, { category: 'BABY_STORE', audience: 'ALL', services: [], chatEnabled: false }).expect(200);
+    const dir = (await new Api(app).get('/public/clinics?category=BABY_STORE').expect(200)).body;
+    expect(dir.items.map((x: { id: string }) => x.id)).toContain(store);
+  });
+
+  it('a doctor who lost a phone signs every other device out from a new one', async () => {
+    const phone = fakePhone();
+    const oldPhone = await login(phone, 'د. فقد هاتفه');
+    const newPhone = await login(phone, 'د. فقد هاتفه');
+    const list = (await newPhone.get('/auth/sessions').expect(200)).body;
+    expect(list.filter((x: { current: boolean }) => x.current)).toHaveLength(1);
+    expect(list.length).toBeGreaterThanOrEqual(2);
+    const r = (await newPhone.post('/auth/sessions/revoke-others').expect(201)).body;
+    expect(r.revoked).toBeGreaterThanOrEqual(1);
+    await oldPhone.get('/me').expect(401);
+    await newPhone.get('/me').expect(200);
+  });
+});
+
 describe('secure messaging', () => {
   it('patient ↔ treating doctor only; bodies encrypted; admins cannot read', async () => {
     const conv = (await pat1.post('/conversations', { userId: docAId }).expect(201)).body;

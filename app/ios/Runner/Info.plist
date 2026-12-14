@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>لتحديد موقع العيادة على الخريطة</string>
 	<key>NSCameraUsageDescription</key>
 	<string>يستعمل إنكيدو الكاميرا لمسح رموز المشاركة والوصفات / Enkidu uses the camera to scan share and prescription codes.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

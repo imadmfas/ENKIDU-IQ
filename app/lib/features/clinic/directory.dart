@@ -1,3 +1,4 @@
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../common/chat.dart';
 import '../patient/booking.dart';
+import '../stores/stores.dart';
 import 'follow_ups.dart';
 
 class ClinicCategory {
@@ -26,6 +28,8 @@ const clinicCategories = [
   ClinicCategory('DENTAL', 'أسنان', 'Dental', Icons.medical_services_rounded, Color(0xFF00838F)),
   ClinicCategory('GENERAL', 'عيادات طبية', 'Medical clinics', Icons.local_hospital_rounded, EnkColors.teal),
   ClinicCategory('PHYSIO', 'علاج طبيعي', 'Physiotherapy', Icons.accessibility_new_rounded, Color(0xFF2E7D32)),
+  ClinicCategory('MEDICAL_SUPPLY', 'مستلزمات طبية', 'Medical supplies', Icons.inventory_2_rounded, Color(0xFF00695C)),
+  ClinicCategory('BABY_STORE', 'حليب الأطفال', 'Baby formula', Icons.child_care_rounded, Color(0xFFD06A95)),
   ClinicCategory('OTHER', 'أخرى', 'Other', Icons.more_horiz_rounded, Color(0xFF546E7A)),
 ];
 
@@ -294,13 +298,14 @@ class ClinicPage extends StatelessWidget {
                         title: tr(context, 'معلومات التواصل', 'Contact'),
                         child: Column(children: [
                           if (o['hours'] != null) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.schedule_rounded), title: Text('${o['hours']}')),
-                          if (o['address'] != null) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.place_rounded), title: Text('${o['address']}'), subtitle: Text('${o['governorate']} — ${o['city']}')),
+                          if (o['address'] != null) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.place_rounded), title: Text('${o['address']}'), subtitle: Text('${o['governorate']} — ${o['city']}${o['landmark'] != null ? ' · ${tr(context, 'قرب', 'near')} ${o['landmark']}' : ''}')),
                           if (phone != null) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.phone_iphone_rounded), title: Text(phone, textDirection: TextDirection.ltr, textAlign: TextAlign.start)),
                         ]),
                       ),
+                      if (isStore(o)) StoreCatalogue(store: o, color: c.color),
                       if (services.isNotEmpty)
                         Section(
-                          title: tr(context, 'الخدمات والأسعار', 'Services & prices'),
+                          title: isStore(o) ? tr(context, 'التوصيل والاستلام', 'Delivery & pickup') : tr(context, 'الخدمات والأسعار', 'Services & prices'),
                           child: Column(children: [
                             for (final s in services)
                               Padding(
@@ -394,6 +399,7 @@ class _ClinicProfileEditorState extends State<ClinicProfileEditor> {
   String audience = 'ALL';
   bool chat = true;
   String? contact;
+  final landmark = TextEditingController();
   final bio = TextEditingController(), hours = TextEditingController(), phone = TextEditingController(), wa = TextEditingController(), address = TextEditingController(), map = TextEditingController(), lat = TextEditingController(), lng = TextEditingController();
   List<Map<String, dynamic>> services = [];
   bool busy = false;
@@ -410,7 +416,7 @@ class _ClinicProfileEditorState extends State<ClinicProfileEditor> {
     final o = d as Map;
     setState(() {
       data = o;
-      category = (o['category'] as String?) ?? 'GENERAL';
+      category = (o['category'] as String?) ?? (isStore(o) ? o['type'] as String : 'GENERAL');
       audience = (o['audience'] as String?) ?? 'ALL';
       chat = o['chatEnabled'] == true;
       contact = o['chatContactUserId'] as String?;
@@ -419,11 +425,32 @@ class _ClinicProfileEditorState extends State<ClinicProfileEditor> {
       phone.text = '${o['phone'] ?? ''}';
       wa.text = '${o['whatsapp'] ?? ''}';
       address.text = '${o['address'] ?? ''}';
+      landmark.text = '${o['landmark'] ?? ''}';
       map.text = '${o['mapUrl'] ?? ''}';
       lat.text = o['latitude'] == null ? '' : '${o['latitude']}';
       lng.text = o['longitude'] == null ? '' : '${o['longitude']}';
       services = ((o['services'] as List?) ?? []).map((s) => (s as Map).cast<String, dynamic>()).toList();
     });
+  }
+
+  Future<void> _useMyLocation() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        if (mounted) toast(context, tr(context, 'اسمح للتطبيق بالوصول إلى الموقع من الإعدادات', 'Allow location access in settings'), error: true);
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)));
+      if (!mounted) return;
+      setState(() {
+        lat.text = pos.latitude.toStringAsFixed(6);
+        lng.text = pos.longitude.toStringAsFixed(6);
+      });
+      toast(context, tr(context, 'حُدّد الموقع بدقة ${pos.accuracy.round()} متر', 'Located (±${pos.accuracy.round()} m)'));
+    } catch (_) {
+      if (mounted) toast(context, tr(context, 'تعذّر تحديد الموقع. شغّل GPS وحاول مجددًا', 'Could not get location — turn on GPS'), error: true);
+    }
   }
 
   Future<void> _addService([int? index]) async {
@@ -459,6 +486,7 @@ class _ClinicProfileEditorState extends State<ClinicProfileEditor> {
       if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
       if (wa.text.trim().isNotEmpty) 'whatsapp': wa.text.trim(),
       'address': address.text.trim(),
+      if (landmark.text.trim().isNotEmpty) 'landmark': landmark.text.trim(),
       if (map.text.trim().isNotEmpty) 'mapUrl': map.text.trim(),
       if (double.tryParse(lat.text.trim()) != null) 'latitude': double.parse(lat.text.trim()),
       if (double.tryParse(lng.text.trim()) != null) 'longitude': double.parse(lng.text.trim()),
@@ -485,7 +513,7 @@ class _ClinicProfileEditorState extends State<ClinicProfileEditor> {
                 title: tr(context, 'نوع المنشأة ومن تخدم', 'Kind & audience'),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final c in clinicCategories)
+                    for (final c in clinicCategories.where((c) => isStore(data!) ? c.id == data!['type'] : !storeTypes.contains(c.id)))
                       ChoiceChip(avatar: Icon(c.icon, size: 18), label: Text(tr(context, c.ar, c.en)), selected: category == c.id, onSelected: (_) => setState(() => category = c.id)),
                   ]),
                   const SizedBox(height: 12),
@@ -513,6 +541,13 @@ class _ClinicProfileEditorState extends State<ClinicProfileEditor> {
                   TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr(context, 'رقم الموبايل', 'Mobile'), prefixIcon: const Icon(Icons.call_rounded))),
                   TextField(controller: wa, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr(context, 'رقم واتساب', 'WhatsApp'), prefixIcon: const Icon(Icons.chat_rounded))),
                   TextField(controller: address, decoration: InputDecoration(labelText: tr(context, 'العنوان', 'Address'), prefixIcon: const Icon(Icons.place_rounded))),
+                  TextField(controller: landmark, decoration: InputDecoration(labelText: tr(context, 'أقرب نقطة دالة', 'Nearest landmark'), prefixIcon: const Icon(Icons.flag_outlined))),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.my_location_rounded),
+                    label: Text(tr(context, 'استخدم موقعي الحالي (وأنا داخل العيادة)', 'Use my current location')),
+                    onPressed: _useMyLocation,
+                  ),
                   TextField(controller: map, keyboardType: TextInputType.url, decoration: InputDecoration(labelText: tr(context, 'رابط الموقع من خرائط Google', 'Google Maps link'), prefixIcon: const Icon(Icons.map_rounded))),
                   Row(children: [
                     Expanded(child: TextField(controller: lat, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: InputDecoration(labelText: tr(context, 'خط العرض (اختياري)', 'Latitude')))),

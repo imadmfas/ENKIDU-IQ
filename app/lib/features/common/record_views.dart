@@ -3,6 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../imaging/imaging.dart';
 import 'rx_pdf.dart';
 
 /// Chronological personal health record. The server decides what each viewer may see.
@@ -237,16 +238,28 @@ class DocumentView extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                KeyValue(tr(context, 'النوع', 'Type'), '${d['kind']}'),
+                KeyValue(tr(context, 'النوع', 'Type'), switch (d['kind']) {
+                  'LAB_REPORT' => tr(context, 'تقرير مختبر', 'Lab report'),
+                  'RADIOLOGY_REPORT' => tr(context, 'تقرير أشعة', 'Imaging report'),
+                  'RADIOLOGY_IMAGE' => tr(context, 'صورة أشعة / رنين / مفراس', 'Imaging study'),
+                  'MEDICAL_REPORT' => tr(context, 'تقرير طبي', 'Medical report'),
+                  _ => tr(context, 'وثيقة', 'Document'),
+                }),
                 KeyValue(tr(context, 'المصدر', 'Source'), d['source'] == 'CLINICIAN_VERIFIED' ? tr(context, 'جهة صحية موثّقة', 'Verified provider') : tr(context, 'رفعه المريض', 'Uploaded by patient')),
                 KeyValue(tr(context, 'تاريخ الإضافة', 'Added'), fmtDate(context, d['createdAt'])),
                 const SizedBox(height: 14),
                 FilledButton.icon(
+                  icon: const Icon(Icons.image_search_rounded),
+                  label: Text(tr(context, 'عرض', 'View')),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StudyViewer(docs: [d], title: title))),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
                   icon: const Icon(Icons.download),
-                  label: Text(tr(context, 'فتح الملف', 'Open file')),
+                  label: Text(tr(context, 'تنزيل أو مشاركة الملف', 'Download / share')),
                   onPressed: () async {
                     final bytes = await guard(context, () => api.download(d['fileId'] as String));
-                    if (bytes != null && context.mounted) await shareBytes(context, bytes, '$title.pdf');
+                    if (bytes != null && context.mounted) await shareBytes(context, bytes, '$title${d['kind'] == 'RADIOLOGY_IMAGE' ? '.dcm' : '.pdf'}');
                   },
                 ),
               ]),

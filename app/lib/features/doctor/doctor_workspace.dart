@@ -132,9 +132,15 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
   final fee = TextEditingController();
   final years = TextEditingController();
   final bio = TextEditingController();
+  final whatsapp = TextEditingController();
+  final email = TextEditingController();
   String kind = 'DOCTOR';
+  String? title;
+  String bookingMode = 'TIMED';
   String? gov;
   List<String> files = [];
+  /// kind → fileId for the typed credential documents.
+  final docs = <String, String>{};
   bool loaded = false;
   bool busy = false;
   Map<String, dynamic>? profile;
@@ -162,7 +168,17 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
         bio.text = (p['bio'] as String?) ?? '';
         gov = p['governorate'] as String;
         files = (p['credentialFileIds'] as List).cast<String>();
+        title = p['academicTitle'] as String?;
+        bookingMode = (p['bookingMode'] as String?) ?? 'TIMED';
+        whatsapp.text = (p['whatsappPhone'] as String?) ?? '';
+        docs.clear();
+        for (final d in ((p['credentialDocs'] as List?) ?? const [])) {
+          docs[(d as Map)['kind'] as String] = d['fileId'] as String;
+        }
       }
+      final me = context.read<Session>().me;
+      if (email.text.isEmpty) email.text = (me?['email'] as String?) ?? '';
+      if (whatsapp.text.isEmpty) whatsapp.text = (me?['phone'] as String?) ?? '';
     });
   }
 
@@ -184,6 +200,7 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
           ),
         ),
       if (s.doctor != null && s.me?['subscription'] != null) _SubscriptionCard(sub: s.me!['subscription'] as Map<String, dynamic>),
+      _JoinSteps(profileDone: profile != null, docsDone: docs.containsKey('SYNDICATE_ID') && docs.containsKey('PRACTICE_LICENSE') || files.isNotEmpty, verified: status == 'VERIFIED', hasClinic: s.orgsWithRoles(['DOCTOR', 'DENTIST']).isNotEmpty),
       Section(
         title: tr(context, 'البيانات المهنية', 'Professional details'),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -191,6 +208,19 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
             segments: [ButtonSegment(value: 'DOCTOR', label: Text(tr(context, 'طبيب', 'Physician'))), ButtonSegment(value: 'DENTIST', label: Text(tr(context, 'طبيب أسنان', 'Dentist')))],
             selected: {kind},
             onSelectionChanged: (v) => setState(() => kind = v.first),
+          ),
+          const SizedBox(height: 12),
+          Text(tr(context, 'اللقب العلمي', 'Academic title'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            emptySelectionAllowed: true,
+            segments: [
+              ButtonSegment(value: 'PRACTITIONER', label: Text(tr(context, 'ممارس', 'Practitioner'))),
+              ButtonSegment(value: 'SPECIALIST', label: Text(tr(context, 'أخصائي', 'Specialist'))),
+              ButtonSegment(value: 'CONSULTANT', label: Text(tr(context, 'استشاري', 'Consultant'))),
+            ],
+            selected: {?title},
+            onSelectionChanged: (v) => setState(() => title = v.isEmpty ? null : v.first),
           ),
           const SizedBox(height: 12),
           TextField(controller: specialty, decoration: InputDecoration(labelText: tr(context, 'الاختصاص', 'Specialty'))),
@@ -211,27 +241,63 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
             Expanded(child: TextField(controller: years, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr(context, 'سنوات الخبرة', 'Years of experience')))),
           ]),
           const SizedBox(height: 12),
-          TextField(controller: bio, maxLines: 3, decoration: InputDecoration(labelText: tr(context, 'نبذة تظهر للمرضى', 'Short bio for patients'))),
+          Row(children: [
+            Expanded(child: TextField(controller: whatsapp, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr(context, 'رقم الواتساب', 'WhatsApp number'), prefixIcon: const Icon(Icons.chat_rounded)))),
+            const SizedBox(width: 12),
+            Expanded(child: TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr(context, 'البريد الإلكتروني', 'Email'), prefixIcon: const Icon(Icons.alternate_email_rounded)))),
+          ]),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.upload_file),
-            label: Text(files.isEmpty ? tr(context, 'رفع صورة الإجازة والهوية', 'Upload licence and ID') : tr(context, 'المرفقات: ${files.length} — إضافة', 'Attachments: ${files.length} — add')),
-            onPressed: () async {
-              final r = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png']);
-              if (r == null || !context.mounted) return;
-              final bytes = await r.readAsBytes();
-              if (!context.mounted) return;
-              final f = await guard(context, () => apiOf(context).upload('CREDENTIAL', bytes, r.name));
-              if (f != null) setState(() => files = [...files, f['id'] as String]);
-            },
+          TextField(controller: bio, maxLines: 3, decoration: InputDecoration(labelText: tr(context, 'نبذة تظهر للمرضى', 'Short bio for patients'))),
+          const SizedBox(height: 16),
+          Text(tr(context, 'الوثائق الثبوتية', 'Credentials'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr(context, 'تراجعها إدارة المنصة يدويًّا، ولا يراها أحد غيرها.', 'Reviewed manually by the platform only.'), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 6),
+          for (final d in credentialKinds)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(docs.containsKey(d.$1) ? Icons.check_circle_rounded : d.$4 ? Icons.radio_button_unchecked : Icons.add_circle_outline, color: docs.containsKey(d.$1) ? EnkColors.success : null),
+              title: Text('${tr(context, d.$2, d.$3)}${d.$4 ? ' *' : ''}'),
+              subtitle: Text(docs.containsKey(d.$1) ? tr(context, 'مرفوعة', 'Uploaded') : (d.$4 ? tr(context, 'مطلوبة', 'Required') : tr(context, 'اختيارية', 'Optional'))),
+              trailing: TextButton(
+                onPressed: () async {
+                  final r = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png']);
+                  if (r == null || !context.mounted) return;
+                  final bytes = await r.readAsBytes();
+                  if (!context.mounted) return;
+                  final f = await guard(context, () => apiOf(context).upload('CREDENTIAL', bytes, r.name));
+                  if (f != null) setState(() => docs[d.$1] = f['id'] as String);
+                },
+                child: Text(docs.containsKey(d.$1) ? tr(context, 'استبدال', 'Replace') : tr(context, 'رفع', 'Upload')),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Text(tr(context, 'نوع الحجز في عيادتك', 'How patients book'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(value: 'TIMED', icon: const Icon(Icons.schedule_rounded), label: Text(tr(context, 'مواعيد بالساعة', 'Timed slots'))),
+              ButtonSegment(value: 'QUEUE', icon: const Icon(Icons.format_list_numbered_rounded), label: Text(tr(context, 'طابور بالأسبقية', 'Queue'))),
+            ],
+            selected: {bookingMode},
+            onSelectionChanged: (v) => setState(() => bookingMode = v.first),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              bookingMode == 'QUEUE'
+                  ? tr(context, 'يختار المريض اليوم فقط ويأخذ رقم دوره مع وقت حضور تقريبي.', 'Patients pick a day and get a turn number with an estimated time.')
+                  : tr(context, 'يختار المريض ساعة محددة من جدولك.', 'Patients pick an exact time.'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: busy
                 ? null
                 : () async {
-                    if (gov == null || files.isEmpty) {
-                      toast(context, tr(context, 'اختر المحافظة وارفع وثيقة واحدة على الأقل', 'Choose governorate and upload at least one document'), error: true);
+                    final legacy = docs.isEmpty && files.isNotEmpty;
+                    if (gov == null || (!legacy && !(docs.containsKey('SYNDICATE_ID') && docs.containsKey('PRACTICE_LICENSE')))) {
+                      toast(context, tr(context, 'اختر المحافظة وارفع هوية النقابة وإجازة ممارسة المهنة', 'Choose governorate and upload the syndicate ID and practice licence'), error: true);
                       return;
                     }
                     setState(() => busy = true);
@@ -247,7 +313,11 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                         if (int.tryParse(years.text) != null) 'yearsExperience': int.parse(years.text),
                         if (bio.text.trim().isNotEmpty) 'bio': bio.text.trim(),
                         'governorate': gov,
-                        'credentialFileIds': files,
+                        if (legacy) 'credentialFileIds': files else 'credentialDocs': [for (final e in docs.entries) {'kind': e.key, 'fileId': e.value}],
+                        'academicTitle': ?title,
+                        if (whatsapp.text.trim().isNotEmpty) 'whatsappPhone': whatsapp.text.trim(),
+                        if (email.text.trim().isNotEmpty) 'email': email.text.trim(),
+                        'bookingMode': bookingMode,
                       }),
                       success: tr(context, 'حُفظت البيانات', 'Saved'),
                     );
@@ -264,6 +334,43 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
       ),
       if (status == 'VERIFIED') const AvailabilityEditor(),
     ]);
+  }
+}
+
+const credentialKinds = <(String, String, String, bool)>[
+  ('SYNDICATE_ID', 'هوية نقابة الأطباء سارية المفعول', 'Medical syndicate ID (valid)', true),
+  ('PRACTICE_LICENSE', 'إجازة فتح العيادة أو كتاب ممارسة المهنة', 'Clinic licence / practice letter (MoH)', true),
+  ('BOARD_CERTIFICATE', 'شهادة الاختصاص أو البورد', 'Specialty / board certificate', false),
+  ('NATIONAL_ID', 'الهوية الشخصية أو جواز السفر', 'National ID or passport', false),
+];
+
+/// The three steps to join: details, documents, clinic & schedule.
+class _JoinSteps extends StatelessWidget {
+  const _JoinSteps({required this.profileDone, required this.docsDone, required this.verified, required this.hasClinic});
+  final bool profileDone, docsDone, verified, hasClinic;
+  @override
+  Widget build(BuildContext context) {
+    Widget step(int n, String ar, String en, bool done, {bool active = false}) => Expanded(
+          child: Column(children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: done ? EnkColors.success : (active ? EnkColors.teal : Theme.of(context).colorScheme.surfaceContainerHighest),
+              child: done ? const Icon(Icons.check_rounded, color: Colors.white, size: 18) : Text('$n', style: TextStyle(color: active ? Colors.white : null, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(height: 4),
+            Text(tr(context, ar, en), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5)),
+          ]),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          step(1, 'البيانات المهنية', 'Details', profileDone, active: !profileDone),
+          step(2, 'الوثائق والتوثيق', 'Documents', verified, active: profileDone && !verified),
+          step(3, 'العيادة والجدول', 'Clinic & hours', verified && hasClinic, active: verified && !hasClinic),
+        ]),
+      ),
+    );
   }
 }
 

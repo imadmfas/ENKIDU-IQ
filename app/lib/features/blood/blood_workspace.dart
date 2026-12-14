@@ -12,7 +12,10 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 
-const bloodRed = Color(0xFFC62828);
+/// Soft rose instead of alarm red: calmer on the eyes and less distressing for patients.
+const bloodRed = Color(0xFFC9567F);
+const bloodPink = Color(0xFFFCE4EC);
+const bloodInk = Color(0xFF8A2D52);
 const bloodTypes = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
 const receivesFrom = {
   'O-': ['O-'],
@@ -117,16 +120,16 @@ class _TickerState extends State<_Ticker> {
         ? tr(context, 'لا نداءات طارئة الآن', 'No emergency calls right now')
         : '${it['urgency'] == 'CRITICAL' ? tr(context, 'حرج جدًّا', 'Critical') : tr(context, 'عاجل', 'Urgent')}: ${tr(context, 'مطلوب فصيلة', 'Needed')} ${bt(it['bloodType'])} — ${it['orgName'] ?? ''} (${it['city'] ?? it['governorate']}) — ${it['unitsSecured']}/${it['units']} ${tr(context, 'وحدات', 'units')}';
     return Container(
-      color: bloodRed,
+      color: bloodPink,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       child: Row(children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+          decoration: BoxDecoration(color: bloodRed, borderRadius: BorderRadius.circular(20)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.circle, color: bloodRed, size: 8),
+            const Icon(Icons.circle, color: Colors.white, size: 8),
             const SizedBox(width: 4),
-            Text(tr(context, 'بث طوارئ حي', 'Live'), style: const TextStyle(color: bloodRed, fontWeight: FontWeight.w800, fontSize: 11.5)),
+            Text(tr(context, 'نداءات مباشرة', 'Live'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11.5)),
           ]),
         ),
         const SizedBox(width: 10),
@@ -134,7 +137,7 @@ class _TickerState extends State<_Ticker> {
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 400),
             transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.6), end: Offset.zero).animate(a), child: c)),
-            child: Text(text, key: ValueKey(text), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5)),
+            child: Text(text, key: ValueKey(text), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: bloodInk, fontWeight: FontWeight.w600, fontSize: 12.5)),
           ),
         ),
       ]),

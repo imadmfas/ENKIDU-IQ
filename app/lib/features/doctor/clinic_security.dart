@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../auth/devices.dart';
 
 /// Security & privacy for the clinic: the doctor's PIN, auto-lock, the secretary's PIN,
 /// what reception may see, and who opened the clinic.
@@ -37,6 +38,14 @@ class _ClinicSecuritySectionState extends State<ClinicSecuritySection> {
       title: tr(context, 'الأمان والخصوصية', 'Security & privacy'),
       trailing: const Icon(Icons.shield_outlined, color: EnkColors.teal),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.phonelink_lock_rounded, color: EnkColors.teal),
+          title: Text(tr(context, 'أجهزتي — ضياع الهاتف أو سرقته', 'My devices — lost phone')),
+          subtitle: Text(tr(context, 'إخراج الجهاز المفقود عن بُعد واسترجاع العيادة على جهاز جديد', 'Remote sign-out and recovery on a new device')),
+          trailing: const Icon(Icons.chevron_left_rounded),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DevicesScreen())),
+        ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(s.pinSet ? Icons.lock_rounded : Icons.lock_open_rounded, color: s.pinSet ? EnkColors.success : EnkColors.warning),

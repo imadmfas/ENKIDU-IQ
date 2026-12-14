@@ -62,6 +62,10 @@ Future<T?> guard<T>(BuildContext context, Future<T> Function() action, {String? 
     if (success != null && context.mounted) toast(context, success);
     return r;
   } catch (e) {
+    if (e is ApiException && e.code == 'QUEUED_OFFLINE') {
+      if (context.mounted) toast(context, tr(context, 'لا يوجد اتصال: حُفظت العملية على الجهاز وستُرفع تلقائيًّا عند عودة الإنترنت', 'Offline: saved on this device, will upload automatically'));
+      return null;
+    }
     if (context.mounted) toast(context, errorText(context, e), error: true);
     return null;
   }
